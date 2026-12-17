@@ -1,7 +1,12 @@
 # Build output
 [Bb]in/
 [Oo]bj/
-[Aa]rtifacts/
+
+# Track curated artifacts (release/design/qa); ignore transient publish dirs.
+artifacts/*
+!artifacts/release/
+!artifacts/design/
+!artifacts/qa/
 
 # Visual Studio
 .vs/

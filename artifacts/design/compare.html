@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>UWD3 视觉方案比较 — 图标与启动页</title>
+<style>
+  :root {
+    --ink: #0D1116;
+    --ink-2: #1A222C;
+    --ink-3: #303945;
+    --paper: #EFEFEA;
+    --paper-2: #E4E4DE;
+    --white: #F5F4EE;
+    --orange: #E4572D;
+    --muted: #61666D;
+    --line: #C5C7CA;
+    --display: "Segoe UI Black", "Arial Black", "Microsoft YaHei UI", sans-serif;
+    --sans: "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 16px;
+    line-height: 1.65;
+    text-rendering: optimizeLegibility;
+  }
+  ::selection { background: var(--orange); color: var(--white); }
+  a { color: inherit; }
+  a:focus-visible, button:focus-visible { outline: 3px solid var(--orange); outline-offset: 3px; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 28px; }
+
+  /* ---------- masthead ---------- */
+  .masthead {
+    background: var(--ink);
+    color: var(--white);
+    padding: 28px 0 64px;
+    border-bottom: 6px solid var(--orange);
+  }
+  .topline {
+    display: flex; justify-content: space-between; align-items: center; gap: 16px;
+    font-family: var(--mono); font-size: 12px; letter-spacing: 0.08em;
+    text-transform: uppercase; color: #9BA3AE;
+  }
+  .topline .mark {
+    font-family: var(--display); font-size: 19px; letter-spacing: 0.01em;
+    color: var(--white); text-transform: none;
+  }
+  .topline .mark span { color: var(--orange); }
+  .masthead h1 {
+    font-family: var(--display);
+    font-weight: 900;
+    font-size: clamp(42px, 7.4vw, 88px);
+    line-height: 0.98;
+    letter-spacing: -0.02em;
+    margin: 54px 0 0;
+    max-width: 12ch;
+  }
+  .masthead h1 em { font-style: normal; color: var(--orange); }
+  .masthead .lede {
+    margin: 26px 0 0;
+    max-width: 58ch;
+    color: #C9CED5;
+    font-size: 17px;
+  }
+  .masthead .meta {
+    display: flex; flex-wrap: wrap; gap: 10px 26px;
+    margin-top: 36px; font-family: var(--mono); font-size: 12px; color: #8E97A3;
+  }
+
+  /* ---------- section chrome ---------- */
+  main { padding-bottom: 20px; }
+  .section { padding: 56px 0 8px; }
+  .section-head {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 24px;
+    border-bottom: 2px solid var(--ink);
+    padding-bottom: 14px;
+  }
+  .section-head h2 {
+    font-family: var(--display); font-weight: 900;
+    font-size: clamp(24px, 3vw, 34px); letter-spacing: -0.01em; line-height: 1.1;
+    margin: 0;
+  }
+  .section-head .index {
+    font-family: var(--mono); font-size: 12px; color: var(--muted);
+    white-space: nowrap;
+  }
+  .intro { max-width: 72ch; margin: 22px 0 0; color: var(--ink-3); }
+
+  /* ---------- proposals ---------- */
+  .proposal {
+    border-bottom: 2px solid var(--ink);
+    padding: 34px 0 38px;
+    display: grid;
+    grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr);
+    gap: 40px;
+  }
+  .p-head { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
+  .stamp {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 40px; height: 40px; flex: 0 0 40px;
+    background: var(--ink); color: var(--white);
+    font-family: var(--display); font-size: 20px; line-height: 1;
+  }
+  .stamp.orange { background: var(--orange); }
+  .p-head h3 {
+    font-family: var(--display); font-weight: 900; font-size: clamp(22px, 2.6vw, 30px);
+    margin: 0; letter-spacing: -0.01em; line-height: 1.15;
+  }
+  .p-head h3 small {
+    font-family: var(--mono); font-weight: 400; font-size: 12px;
+    letter-spacing: 0.04em; color: var(--muted); margin-left: 10px; white-space: nowrap;
+  }
+  .verdict {
+    margin-left: auto;
+    font-family: var(--mono); font-size: 12px; letter-spacing: 0.06em;
+    padding: 4px 10px; border: 1.5px solid var(--orange); color: var(--orange);
+    white-space: nowrap;
+  }
+
+  .specimen { min-width: 0; }
+  .hero-icon {
+    background: var(--paper-2);
+    padding: 26px;
+    display: flex; align-items: center; gap: 26px;
+  }
+  .hero-icon .big { width: 206px; height: 206px; flex: 0 0 206px; }
+  .hero-icon .big svg { width: 100%; height: 100%; display: block; }
+  .hero-icon .reading { min-width: 0; }
+  .hero-icon .reading .quote {
+    font-family: var(--mono); font-size: 12px; text-transform: uppercase;
+    letter-spacing: 0.07em; color: var(--muted); margin: 0 0 8px;
+  }
+  .hero-icon .reading p { margin: 0 0 10px; font-size: 15px; line-height: 1.55; color: var(--ink-2); }
+  .hero-icon .reading p:last-child { margin-bottom: 0; }
+
+  .strips { margin-top: 14px; display: grid; gap: 10px; }
+  .strip {
+    display: flex; align-items: flex-end; gap: 22px;
+    padding: 14px 20px 12px;
+    min-height: 104px;
+  }
+  .strip.light { background: var(--white); border: 1px solid var(--line); }
+  .strip.dark { background: var(--ink); }
+  .sample { display: flex; flex-direction: column; align-items: center; gap: 7px; }
+  .sample .pic { display: block; }
+  .sample .px {
+    font-family: var(--mono); font-size: 10px; line-height: 1;
+    letter-spacing: 0.04em; color: var(--muted);
+  }
+  .strip.dark .sample .px { color: #8B949F; }
+  .strip .tag {
+    margin-left: auto; align-self: flex-start;
+    font-family: var(--mono); font-size: 10px; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--muted); padding-top: 2px;
+  }
+  .strip.dark .tag { color: #7E8792; }
+
+  .p-notes { min-width: 0; }
+  .p-notes dl { margin: 0; display: grid; gap: 16px; }
+  .p-notes .row { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 14px; }
+  .p-notes dt {
+    font-family: var(--mono); font-size: 11px; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--muted); padding-top: 3px;
+  }
+  .p-notes dd { margin: 0; font-size: 15.5px; line-height: 1.65; color: var(--ink-2); }
+  .p-notes dd strong { font-weight: 600; color: var(--ink); }
+  .p-notes ul { margin: 0; padding: 0; list-style: none; }
+  .p-notes li { position: relative; padding-left: 16px; margin-bottom: 6px; }
+  .p-notes li::before {
+    content: ""; position: absolute; left: 0; top: 0.66em;
+    width: 7px; height: 7px; background: var(--ink);
+  }
+  .p-notes li.risk::before { background: var(--orange); }
+  .p-notes li:last-child { margin-bottom: 0; }
+
+  /* ---------- matrix ---------- */
+  .matrix { margin-top: 26px; border-bottom: 2px solid var(--ink); }
+  .matrix table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  .matrix th, .matrix td {
+    text-align: left; vertical-align: top;
+    padding: 13px 14px 13px 0; border-bottom: 1px solid var(--line);
+  }
+  .matrix thead th {
+    font-family: var(--display); font-size: 17px; letter-spacing: 0;
+    border-bottom: 2px solid var(--ink); white-space: nowrap;
+  }
+  .matrix thead th small { font-family: var(--mono); font-weight: 400; font-size: 11px; color: var(--muted); display: block; letter-spacing: 0.03em; }
+  .matrix tbody th {
+    font-family: var(--mono); font-weight: 400; font-size: 12px;
+    letter-spacing: 0.04em; color: var(--muted); white-space: nowrap;
+  }
+  .matrix td { color: var(--ink-2); }
+  .matrix td .rating { display: inline-block; font-family: var(--mono); font-size: 12px; padding: 1px 8px; border: 1px solid var(--ink); margin-right: 8px; }
+  .matrix td .rating.hi { background: var(--ink); color: var(--white); }
+  .matrix td .rating.warn { border-color: var(--orange); color: var(--orange); }
+  .matrix tr:last-child th, .matrix tr:last-child td { border-bottom: none; }
+
+  /* ---------- UI compare ---------- */
+  .ui-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; margin-top: 26px; }
+  .ui-col { border: 2px solid var(--ink); display: flex; flex-direction: column; }
+  .ui-col.current { border-color: var(--ink-3); }
+  .ui-col .ui-head {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+    padding: 12px 16px; border-bottom: 2px solid var(--ink); background: var(--ink); color: var(--white);
+  }
+  .ui-col.current .ui-head { background: transparent; color: var(--ink); border-bottom-color: var(--ink-3); }
+  .ui-head strong { font-family: var(--display); font-size: 19px; font-weight: 900; }
+  .ui-head span { font-family: var(--mono); font-size: 11px; letter-spacing: 0.05em; opacity: 0.72; }
+  .wire { padding: 18px 16px 16px; background: var(--white); flex: 1 1 auto; }
+  .ui-col.current .wire { background: var(--paper-2); }
+  .wf {
+    border: 1.5px solid var(--ink);
+    min-height: 470px; padding: 12px 12px 10px;
+    display: flex; flex-direction: column; gap: 8px;
+    background: var(--white);
+  }
+  .ui-col.current .wf { border-color: var(--ink-3); background: #F8F8F4; }
+  .wf-title { display: flex; align-items: center; gap: 8px; padding-bottom: 8px; border-bottom: 1.5px solid var(--ink); }
+  .wf-dot { width: 22px; height: 22px; background: var(--ink); flex: 0 0 22px; }
+  .wf-bar { height: 7px; background: var(--ink); }
+  .wf-bar.soft { background: var(--line); height: 6px; }
+  .wf-bar.orange { background: var(--orange); }
+  .wf-card { border: 1.5px solid var(--ink); padding: 9px 10px; display: grid; gap: 6px; }
+  .wf-card.thin { border-color: var(--line); }
+  .wf-card.hero { background: var(--ink); border-color: var(--ink); color: var(--white); padding: 14px 12px; gap: 8px; }
+  .wf-card.hero .wf-bar { background: var(--white); }
+  .wf-card.hero .wf-bar.orange { background: var(--orange); }
+  .wf-row { display: flex; gap: 8px; align-items: center; }
+  .wf-btn { flex: 1 1 0; height: 24px; border: 1.5px solid var(--ink); }
+  .wf-btn.orange { border-color: var(--orange); background: var(--orange); }
+  .wf-line { display: grid; grid-template-columns: 34% 1fr; gap: 8px; align-items: center; }
+  .wf-toggle { width: 34px; height: 16px; border: 1.5px solid var(--ink); border-radius: 9px; position: relative; flex: 0 0 34px; }
+  .wf-toggle::after { content: ""; position: absolute; top: 2px; left: 2px; width: 9px; height: 9px; border-radius: 50%; background: var(--ink); }
+  .wf-toggle.on { background: var(--orange); border-color: var(--orange); }
+  .wf-toggle.on::after { left: 19px; background: var(--white); }
+  .wf-foot { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 8px; }
+  .wf-note { font-family: var(--mono); font-size: 10px; color: var(--muted); margin-left: auto; white-space: nowrap; }
+  .ui-notes { padding: 14px 16px 16px; border-top: 1.5px solid var(--ink); background: var(--paper); }
+  .ui-col.current .ui-notes { border-top-color: var(--ink-3); }
+  .ui-notes p { margin: 0 0 8px; font-size: 14.5px; line-height: 1.6; color: var(--ink-2); }
+  .ui-notes p:last-child { margin-bottom: 0; }
+  .ui-notes .k { font-family: var(--mono); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); display: block; margin-bottom: 2px; }
+
+  /* ---------- next steps ---------- */
+  .next {
+    background: var(--ink); color: var(--white);
+    margin-top: 56px; padding: 46px 0 50px;
+  }
+  .next h2 { font-family: var(--display); font-weight: 900; font-size: clamp(26px, 3.6vw, 40px); line-height: 1.08; margin: 0 0 18px; letter-spacing: -0.01em; }
+  .next p { color: #C6CBD2; max-width: 66ch; margin: 0 0 14px; }
+  .next .decision { display: grid; grid-template-columns: 104px 1fr; gap: 10px 18px; margin-top: 26px; border-top: 1px solid #39424E; padding-top: 20px; max-width: 820px; }
+  .next .decision dt { font-family: var(--mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: #8B949F; padding-top: 4px; }
+  .next .decision dd { margin: 0; color: var(--white); font-size: 15.5px; }
+  .next .decision dd span { color: var(--orange); }
+  footer.page {
+    background: var(--ink); color: #7E8792; padding: 0 0 34px;
+    font-family: var(--mono); font-size: 11px; letter-spacing: 0.04em;
+  }
+  footer.page .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; border-top: 1px solid #2A3340; padding-top: 18px; }
+
+  @media (max-width: 880px) {
+    .proposal { grid-template-columns: 1fr; gap: 26px; }
+    .hero-icon .big { width: 168px; height: 168px; flex-basis: 168px; }
+    .ui-grid { grid-template-columns: 1fr; }
+    .matrix { overflow-x: auto; }
+    .matrix table { min-width: 640px; }
+  }
+  @media (max-width: 560px) {
+    .wrap { padding: 0 18px; }
+    .masthead { padding-bottom: 46px; }
+    .hero-icon { padding: 18px; gap: 18px; }
+    .hero-icon .big { width: 128px; height: 128px; flex-basis: 128px; }
+    .strip { gap: 14px; padding: 12px 14px; overflow-x: auto; }
+    .p-notes .row { grid-template-columns: 1fr; gap: 4px; }
+    .next .decision { grid-template-columns: 1fr; gap: 2px; }
+    .next .decision dd { margin-bottom: 12px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<!-- shared icon symbols -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <!-- A · triple slash seal -->
+    <symbol id="ic-a" viewBox="0 0 512 512">
+      <circle cx="256" cy="256" r="236" fill="#0D1116"/>
+      <circle cx="256" cy="256" r="176" fill="none" stroke="#F5F4EE" stroke-width="34"/>
+      <g transform="rotate(-45 256 256)" fill="none" stroke="#F5F4EE" stroke-linecap="round">
+        <line x1="184" y1="152" x2="184" y2="360" stroke-width="28"/>
+        <line x1="256" y1="118" x2="256" y2="394" stroke-width="34"/>
+        <line x1="328" y1="152" x2="328" y2="360" stroke-width="28"/>
+      </g>
+    </symbol>
+
+    <!-- B · desktop corner erased -->
+    <symbol id="ic-b" viewBox="0 0 512 512">
+      <rect x="20" y="20" width="472" height="472" rx="104" fill="#0D1116"/>
+      <g stroke="#F5F4EE" stroke-width="28" stroke-linecap="round">
+        <line x1="170" y1="300" x2="440" y2="300"/>
+        <line x1="170" y1="368" x2="380" y2="368"/>
+      </g>
+      <line x1="156" y1="156" x2="424" y2="424" stroke="#0D1116" stroke-width="92" stroke-linecap="butt"/>
+      <line x1="156" y1="156" x2="424" y2="424" stroke="#F5F4EE" stroke-width="46" stroke-linecap="round"/>
+    </symbol>
+
+    <!-- C · stencilled 3 -->
+    <symbol id="ic-c" viewBox="0 0 512 512">
+      <circle cx="256" cy="256" r="236" fill="#0D1116"/>
+      <text x="256" y="380" text-anchor="middle" font-family="'Segoe UI Black','Arial Black',sans-serif" font-weight="900" font-size="360" fill="#F5F4EE">3</text>
+      <line x1="96" y1="96" x2="416" y2="416" stroke="#0D1116" stroke-width="46" stroke-linecap="round"/>
+    </symbol>
+  </defs>
+</svg>
+
+<header class="masthead">
+  <div class="wrap">
+    <div class="topline">
+      <span class="mark">UWD<span>3</span></span>
+      <span>Visual proposals · 2026-12-17</span>
+    </div>
+    <h1>先把标志做对，<br>再谈<em>界面。</em></h1>
+    <p class="lede">上一版被否掉的原因不是「不好看」，而是整套语言太像任何一款清理工具。这里回到 UWD2 banner 的墨白印刷语言，给出三个可以在 16 px 活下去的图标剪影，以及启动页的两种信息层级。</p>
+    <div class="meta">
+      <span>范围：应用图标 · 启动页首屏</span>
+      <span>方向：墨黑 / 纸白 / 单一信号橙</span>
+      <span>约束：16–256 px 均需可辨</span>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="wrap">
+
+    <section class="section" aria-labelledby="s-icons">
+      <div class="section-head">
+        <h2 id="s-icons">三个图标主张</h2>
+        <span class="index">看大图，也看实际尺寸</span>
+      </div>
+      <p class="intro">三个方案都放弃了圆角渐变底板、玻璃高光和圆形数字角标，只保留墨色圆章或墨色方块与纸白图形。每张图同时给出 16 / 24 / 32 / 48 / 64 px 在浅色与深色背景上的真实观感——小尺寸撑不住的细节，就不该留在定稿里。</p>
+
+      <!-- A -->
+      <article class="proposal" id="p-a">
+        <div class="p-head">
+          <span class="stamp orange" aria-hidden="true">A</span>
+          <h3>三道杠墨章 <small>Triple Slash Seal</small></h3>
+          <span class="verdict">首推</span>
+        </div>
+        <div class="specimen">
+          <div class="hero-icon">
+            <div class="big"><svg viewBox="0 0 512 512" role="img" aria-label="方案 A 大图：墨色圆章内有白色禁止圆环与三道平行白斜杠"><use href="#ic-a"/></svg></div>
+            <div class="reading">
+              <p class="quote">读取顺序</p>
+              <p>墨章上的圆环先被读成 UWD 系列的“禁止”标志，再看清斜杠有三道——罗马数字 III，也就是版本 3。</p>
+              <p>数字不是贴在角上的徽章，而是禁止符号本身的笔画。</p>
+            </div>
+          </div>
+          <div class="strips">
+            <div class="strip light" aria-label="方案 A 在浅色背景下的尺寸效果">
+              <span class="sample"><svg class="pic" width="64" height="64" viewBox="0 0 512 512"><use href="#ic-a"/></svg><span class="px">64</span></span>
+              <span class="sample"><svg class="pic" width="48" height="48" viewBox="0 0 512 512"><use href="#ic-a"/></svg><span class="px">48</span></span>
+              <span class="sample"><svg class="pic" width="32" height="32" viewBox="0 0 512 512"><use href="#ic-a"/></svg><span class="px">32</span></span>
+              <span class="sample"><svg class="pic" width="24" height="24" viewBox="0 0 512 512"><use href="#ic-a"/></svg><span class="px">24</span></span>
+              <span class="sample"><svg class="pic" width="16" height="16" viewBox="0 0 512 512"><use href="#ic-a"/></svg><span class="px">16</span></span>
+              <span class="tag">浅色 · 1× 实际像素</span>
+            </div>
+            <div class="strip dark" aria-label="方案 A 在深色背景下的尺寸效果">
+              <span class="sample"><svg class="pic" width="64" height="64" viewBox="0 0 512 512"><use href="#ic-a"/></svg><span class="px">64</span></span>
+              <span class="sample"><svg class="pic" width="48" height="48" viewBox="0 0 512 512"><use href="#ic-a"/></svg><span class="px">48</span></span>
+              <span class="sample"><svg class="pic" width="32" height="32" viewBox="0 0 512 512"><use href="#ic-a"/></svg><span class="px">32</span></span>
+              <span class="sample"><svg class="pic" width="24" height="24" viewBox="0 0 512 512"><use href="#ic-a"/></svg><span class="px">24</span></span>
+              <span class="sample"><svg class="pic" width="16" height="16" viewBox="0 0 512 512"><use href="#ic-a"/></svg><span class="px">16</span></span>
+              <span class="tag">深色 · 1× 实际像素</span>
+            </div>
+          </div>
+        </div>
+        <div class="p-notes">
+          <dl>
+            <div class="row"><dt>主张</dt><dd>禁止标志不靠多加元素来升级，靠<b>重复自己的斜杠</b>。三笔同向、同色、同粗细，像盖在版本号上的三道墨痕。</dd></div>
+            <div class="row"><dt>构成</dt><dd>墨色圆章（直径 92%）+ 纸白圆环 + 三道平行斜切；中间一笔最长最粗，两侧收短，形成呼吸而不是三条等宽栅栏。</dd></div>
+            <div class="row"><dt>优点</dt><dd><ul>
+              <li>与 UWD / UWD2 的圆环斜杠母体连续，一眼能归入同一系列。</li>
+              <li>16 px 时仍是一个带斜纹的圆，不会散成噪点。</li>
+              <li>「禁止」和「3」两种信息共用同一组笔画，没有外挂徽章。</li>
+            </ul></dd></div>
+            <div class="row"><dt>代价</dt><dd><ul>
+              <li class="risk">三道杠需要观众联想到 III 才读成 3；不解释时可能只看到“划痕”。</li>
+              <li class="risk">与 UWD2 原版图标相似度最高，必须在圆底、笔画粗细和节奏上做得更利落，否则像直接复用。</li>
+            </ul></dd></div>
+          </dl>
+        </div>
+      </article>
+
+      <!-- B -->
+      <article class="proposal" id="p-b">
+        <div class="p-head">
+          <span class="stamp" aria-hidden="true">B</span>
+          <h3>桌角擦除 <small>Desktop Corner</small></h3>
+          <span class="verdict" style="border-color:var(--ink);color:var(--ink)">最直白</span>
+        </div>
+        <div class="specimen">
+          <div class="hero-icon">
+            <div class="big"><svg viewBox="0 0 512 512" role="img" aria-label="方案 B 大图：墨色圆角方块，右下角两条白色水印横线被一条斜杠擦断"><use href="#ic-b"/></svg></div>
+            <div class="reading">
+              <p class="quote">读取顺序</p>
+              <p>右下角的两条短横，是桌面右下角水印文字的抽象；一条白斜杠穿过并把它们擦断。</p>
+              <p>不用知道 UWD 是什么，也能猜到它和水印有关。</p>
+            </div>
+          </div>
+          <div class="strips">
+            <div class="strip light" aria-label="方案 B 在浅色背景下的尺寸效果">
+              <span class="sample"><svg class="pic" width="64" height="64" viewBox="0 0 512 512"><use href="#ic-b"/></svg><span class="px">64</span></span>
+              <span class="sample"><svg class="pic" width="48" height="48" viewBox="0 0 512 512"><use href="#ic-b"/></svg><span class="px">48</span></span>
+              <span class="sample"><svg class="pic" width="32" height="32" viewBox="0 0 512 512"><use href="#ic-b"/></svg><span class="px">32</span></span>
+              <span class="sample"><svg class="pic" width="24" height="24" viewBox="0 0 512 512"><use href="#ic-b"/></svg><span class="px">24</span></span>
+              <span class="sample"><svg class="pic" width="16" height="16" viewBox="0 0 512 512"><use href="#ic-b"/></svg><span class="px">16</span></span>
+              <span class="tag">浅色 · 1× 实际像素</span>
+            </div>
+            <div class="strip dark" aria-label="方案 B 在深色背景下的尺寸效果">
+              <span class="sample"><svg class="pic" width="64" height="64" viewBox="0 0 512 512"><use href="#ic-b"/></svg><span class="px">64</span></span>
+              <span class="sample"><svg class="pic" width="48" height="48" viewBox="0 0 512 512"><use href="#ic-b"/></svg><span class="px">48</span></span>
+              <span class="sample"><svg class="pic" width="32" height="32" viewBox="0 0 512 512"><use href="#ic-b"/></svg><span class="px">32</span></span>
+              <span class="sample"><svg class="pic" width="24" height="24" viewBox="0 0 512 512"><use href="#ic-b"/></svg><span class="px">24</span></span>
+              <span class="sample"><svg class="pic" width="16" height="16" viewBox="0 0 512 512"><use href="#ic-b"/></svg><span class="px">16</span></span>
+              <span class="tag">深色 · 1× 实际像素</span>
+            </div>
+          </div>
+        </div>
+        <div class="p-notes">
+          <dl>
+            <div class="row"><dt>主张</dt><dd>图标直接画“被处理的对象”，而不是画工具的品牌徽记。功能一眼可读，系列感放在第二位。</dd></div>
+            <div class="row"><dt>构成</dt><dd>墨色圆角方底 + 右下两条纸白水印线 + 一道带墨色间隙的斜杠；间隙是关键，让线条真的“断开”，而不是被压住。</dd></div>
+            <div class="row"><dt>优点</dt><dd><ul>
+              <li>对第一次见到它的人最友好：动作（擦除）和对象（右下角文字行）都在画面里。</li>
+              <li>斜杠的 45° 角与 UWD2 banner 的斜切字势一致，方块也能做出硬朗的印刷感。</li>
+              <li>留给未来扩展的空间大：换状态、换强调色都只动那一条斜杠。</li>
+            </ul></dd></div>
+            <div class="row"><dt>代价</dt><dd><ul>
+              <li class="risk">小尺寸下两条水印线会先消失，16 px 基本只剩“墨方 + 白斜杠”，功能直白度打折扣。</li>
+              <li class="risk">完全看不出“3”，需要靠应用名或文字标签补足版本。</li>
+              <li class="risk">圆角方块底比圆章更接近工具类 App 的通用外形，独特性排在 A 和 C 之后。</li>
+            </ul></dd></div>
+          </dl>
+        </div>
+      </article>
+
+      <!-- C -->
+      <article class="proposal" id="p-c">
+        <div class="p-head">
+          <span class="stamp" aria-hidden="true">C</span>
+          <h3>刀痕刻字 <small>Stencilled 3</small></h3>
+          <span class="verdict" style="border-color:var(--ink);color:var(--ink)">最鲜明</span>
+        </div>
+        <div class="specimen">
+          <div class="hero-icon">
+            <div class="big"><svg viewBox="0 0 512 512" role="img" aria-label="方案 C 大图：墨色圆章内一个巨大的白色数字 3，被一条墨色斜切痕断开"><use href="#ic-c"/></svg></div>
+            <div class="reading">
+              <p class="quote">读取顺序</p>
+              <p>先读到巨大的 3，再看到穿过它的一刀墨色斜切——切痕露出章底，像模板喷字或印章刻痕。</p>
+              <p>版本号被果断地放在正中央，不做任何装饰性解释。</p>
+            </div>
+          </div>
+          <div class="strips">
+            <div class="strip light" aria-label="方案 C 在浅色背景下的尺寸效果">
+              <span class="sample"><svg class="pic" width="64" height="64" viewBox="0 0 512 512"><use href="#ic-c"/></svg><span class="px">64</span></span>
+              <span class="sample"><svg class="pic" width="48" height="48" viewBox="0 0 512 512"><use href="#ic-c"/></svg><span class="px">48</span></span>
+              <span class="sample"><svg class="pic" width="32" height="32" viewBox="0 0 512 512"><use href="#ic-c"/></svg><span class="px">32</span></span>
+              <span class="sample"><svg class="pic" width="24" height="24" viewBox="0 0 512 512"><use href="#ic-c"/></svg><span class="px">24</span></span>
+              <span class="sample"><svg class="pic" width="16" height="16" viewBox="0 0 512 512"><use href="#ic-c"/></svg><span class="px">16</span></span>
+              <span class="tag">浅色 · 1× 实际像素</span>
+            </div>
+            <div class="strip dark" aria-label="方案 C 在深色背景下的尺寸效果">
+              <span class="sample"><svg class="pic" width="64" height="64" viewBox="0 0 512 512"><use href="#ic-c"/></svg><span class="px">64</span></span>
+              <span class="sample"><svg class="pic" width="48" height="48" viewBox="0 0 512 512"><use href="#ic-c"/></svg><span class="px">48</span></span>
+              <span class="sample"><svg class="pic" width="32" height="32" viewBox="0 0 512 512"><use href="#ic-c"/></svg><span class="px">32</span></span>
+              <span class="sample"><svg class="pic" width="24" height="24" viewBox="0 0 512 512"><use href="#ic-c"/></svg><span class="px">24</span></span>
+              <span class="sample"><svg class="pic" width="16" height="16" viewBox="0 0 512 512"><use href="#ic-c"/></svg><span class="px">16</span></span>
+              <span class="tag">深色 · 1× 实际像素</span>
+            </div>
+          </div>
+        </div>
+        <div class="p-notes">
+          <dl>
+            <div class="row"><dt>主张</dt><dd>让“3”成为唯一的图形主体，用一道物理感的墨色切痕把它和“禁止 / 移除”的语义绑在一起。</dd></div>
+            <div class="row"><dt>构成</dt><dd>墨色圆章 + 居中的超粗纸白 3（Segoe UI Black 体量）+ 一条 45° 墨色切痕从圆章一侧贯穿数字中部。</dd></div>
+            <div class="row"><dt>优点</dt><dd><ul>
+              <li>版本信息零歧义，16 px 仍可认出是一个被划过的 3。</li>
+              <li>黑白高对比、单一粗形，缩到任务栏和 256 px 商店图都一样成立。</li>
+              <li>与当前一版青蓝渐变徽章的反差最大，独特性最强。</li>
+            </ul></dd></div>
+            <div class="row"><dt>代价</dt><dd><ul>
+              <li class="risk">弃用了圆环母体，与 UWD / UWD2 的视觉血缘最弱，更像“UWD3 自己的新章”。</li>
+              <li class="risk">“被划掉的 3”也可能被误读为禁止第 3 版；需要应用名与说明文补语境。</li>
+              <li class="risk">依赖 Segoe UI Black 的字形轮廓，正式出 ICO 时要把字形转成路径，避免不同机器字体替换。</li>
+            </ul></dd></div>
+          </dl>
+        </div>
+      </article>
+    </section>
+
+    <section class="section" aria-labelledby="s-matrix">
+      <div class="section-head">
+        <h2 id="s-matrix">放在一张表上看</h2>
+        <span class="index">按对 UWD3 的重要程度排</span>
+      </div>
+      <div class="matrix">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col" style="width:22%">判断维度</th>
+              <th scope="col">A · 三道杠墨章</th>
+              <th scope="col">B · 桌角擦除</th>
+              <th scope="col">C · 刀痕刻字</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">UWD 系列连续性</th>
+              <td><span class="rating hi">强</span>同一圆环母体，直接续写 UWD2</td>
+              <td><span class="rating warn">弱</span>只有斜切角度能呼应</td>
+              <td><span class="rating warn">中</span>继承黑白墨色，丢掉圆环</td>
+            </tr>
+            <tr>
+              <th scope="row">“3”的识别</th>
+              <td><span class="rating">中</span>需读作 III，解释后记得住</td>
+              <td><span class="rating warn">无</span>版本信息完全留给文字</td>
+              <td><span class="rating hi">强</span>第一眼就是 3</td>
+            </tr>
+            <tr>
+              <th scope="row">“去水印”直觉</th>
+              <td><span class="rating hi">强</span>禁止符号即语义</td>
+              <td><span class="rating hi">最强</span>直接画出水印被擦断</td>
+              <td><span class="rating">中</span>像禁止标记，需要语境</td>
+            </tr>
+            <tr>
+              <th scope="row">16 px 存活度</th>
+              <td><span class="rating hi">高</span>圆环 + 纹理仍成立</td>
+              <td><span class="rating warn">低</span>细节消失，只剩方块斜杠</td>
+              <td><span class="rating hi">高</span>粗体 3 加切痕可辨</td>
+            </tr>
+            <tr>
+              <th scope="row">与上一版的反差</th>
+              <td><span class="rating">中</span>去掉了渐变徽章，仍近圆章</td>
+              <td><span class="rating">中</span>回到硬朗的方底与白线</td>
+              <td><span class="rating hi">最大</span>彻底换掉图形主体</td>
+            </tr>
+            <tr>
+              <th scope="row">主要风险</th>
+              <td>不解释时 III 不够直白；太像 UWD2 原标</td>
+              <td>小尺寸丢失“水印”线索；无版本感</td>
+              <td>可能读成“禁止 3”；系列归属感弱</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="s-ui">
+      <div class="section-head">
+        <h2 id="s-ui">启动页：两种层级</h2>
+        <span class="index">结构线框，不是像素稿</span>
+      </div>
+      <p class="intro">图标负责被记住，启动页负责让唯一的主操作被看见。左边是现在的结构：三张等权卡片，主开关掉在首屏折叠线以下；右边是把信息按“今天要不要去水印”重排后的结构。</p>
+
+      <div class="ui-grid">
+        <div class="ui-col current">
+          <div class="ui-head"><strong>现版 · 卡片堆叠</strong><span>3 张等权卡片</span></div>
+          <div class="wire" aria-hidden="true">
+            <div class="wf">
+              <div class="wf-title"><span class="wf-dot"></span><span class="wf-bar" style="width:42%"></span></div>
+              <div class="wf-card thin">
+                <span class="wf-bar soft" style="width:30%"></span>
+                <span class="wf-bar soft" style="width:92%"></span>
+                <span class="wf-bar soft" style="width:70%"></span>
+              </div>
+              <div class="wf-row"><span class="wf-btn"></span><span class="wf-btn"></span><span class="wf-btn"></span></div>
+              <div class="wf-card">
+                <span class="wf-bar soft" style="width:26%"></span>
+                <div class="wf-line"><span class="wf-bar soft"></span><span class="wf-bar soft"></span></div>
+                <div class="wf-line"><span class="wf-bar soft"></span><span class="wf-bar soft"></span></div>
+                <div class="wf-line"><span class="wf-bar soft"></span><span class="wf-bar soft"></span></div>
+                <div class="wf-line"><span class="wf-bar soft"></span><span class="wf-bar soft"></span></div>
+                <div class="wf-line"><span class="wf-bar soft"></span><span class="wf-bar soft"></span></div>
+                <div class="wf-line"><span class="wf-bar soft"></span><span class="wf-bar soft"></span></div>
+              </div>
+              <div class="wf-card thin">
+                <span class="wf-bar soft" style="width:44%"></span>
+                <span class="wf-bar soft" style="width:84%"></span>
+              </div>
+              <div class="wf-foot"><span class="wf-bar soft" style="width:20%"></span><span class="wf-bar soft" style="width:34%"></span><span class="wf-note">折叠线 ▼</span></div>
+            </div>
+          </div>
+          <div class="ui-notes">
+            <p><span class="k">问题</span>状态卡、系统规格、Beta 测试三张卡片同样大小、同样圆角、同样透明度，读者必须自己找重点；主开关在第二屏，被系统规格挡在下面。</p>
+            <p><span class="k">保留什么</span>信息全都准确、齐全、和系统设置一致；开发上是零风险方案。</p>
+          </div>
+        </div>
+
+        <div class="ui-col">
+          <div class="ui-head"><strong>提案 · 主控台</strong><span>1 个主开关 + 1 行日志</span></div>
+          <div class="wire" aria-hidden="true">
+            <div class="wf">
+              <div class="wf-title"><span class="wf-dot"></span><span class="wf-bar" style="width:34%"></span></div>
+              <div class="wf-card hero">
+                <div class="wf-row" style="justify-content:space-between">
+                  <span class="wf-bar orange" style="width:24%;height:8px"></span>
+                  <span class="wf-toggle on"></span>
+                </div>
+                <span class="wf-bar" style="width:74%;height:12px"></span>
+                <span class="wf-bar" style="width:46%;height:6px;opacity:.55"></span>
+              </div>
+              <div class="wf-card thin" style="padding:8px 10px">
+                <span class="wf-bar soft" style="width:96%;height:5px"></span>
+              </div>
+              <div class="wf-card thin" style="padding:8px 10px">
+                <div class="wf-row"><span class="wf-bar soft" style="width:56%"></span><span class="wf-note">详情 +</span></div>
+              </div>
+              <div class="wf-card thin" style="padding:8px 10px">
+                <div class="wf-row"><span class="wf-bar soft" style="width:42%"></span><span class="wf-note">实验功能 +</span></div>
+              </div>
+              <div class="wf-foot"><span class="wf-bar soft" style="width:18%"></span><span class="wf-bar soft" style="width:22%"></span><span class="wf-bar soft" style="width:16%"></span><span class="wf-note">单行底栏</span></div>
+            </div>
+          </div>
+          <div class="ui-notes">
+            <p><span class="k">主张</span>把首屏做成一块墨色主控台，只回答一件事：桌面水印现在是被移除还是已恢复。大开关、一句状态、一行等宽诊断日志（PDB / RVA / PID）。</p>
+            <p><span class="k">信息怎么办</span>Windows 规格收成一行摘要（版本 · 系统版本 · Dev），点“详情”再展开六项；Beta 与 svsvc 收进“实验功能”；语言 / 版本 / 署名并成单行页脚。</p>
+            <p><span class="k">代价</span>需要重排 XAML，新增折叠交互与几条本地化文案；信息没有减少，只是默认收起。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="next" aria-labelledby="s-next">
+      <div class="wrap">
+        <h2 id="s-next">我的建议：图标 A，启动页走主控台。</h2>
+        <p>A 用同一组笔画同时说出“禁止水印”和“3”，是三个方案里唯一不需要额外解释就能继承 UWD 系列的一个；C 的辨识度更高，但更像另起门户，适合你更想要“彻底换新”的情况。B 功能最直白，可惜 16 px 撑不住，除非把水印线加粗到牺牲构图。</p>
+        <p>比较页本身也先按新语言排版：墨黑通栏、纸白底、等宽诊断字、只留一个信号橙。如果你认可这套排版，启动页主控台方向就是它的直接延伸。</p>
+        <dl class="decision">
+          <dt>你定图标</dt>
+          <dd><span>A 三道杠墨章（推荐）</span> / B 桌角擦除 / C 刀痕刻字，或提出混合方向。</dd>
+          <dt>你定界面</dt>
+          <dd><span>主控台重排</span> / 保持现有卡片结构只换皮肤 / 先不动界面。</dd>
+          <dt>接下来</dt>
+          <dd>定稿后生成多尺寸 ICO 与 PNG 资源、改启动页、提交推送并重新打包。</dd>
+        </dl>
+      </div>
+    </section>
+
+  </div>
+</main>
+
+<footer class="page">
+  <div class="wrap">
+    <span>UWD3 · Universal Watermark Disabler 3</span>
+    <span>Icon &amp; UI direction study · 2026-12-17</span>
+  </div>
+</footer>
+
+</body>
+</html>
