@@ -34,24 +34,25 @@
 
         <!-- Masthead doubles as the custom title bar so the window keeps one ink surface. -->
         <Border Grid.Row="0" Background="{StaticResource InkBrush}">
-            <Grid x:Name="AppTitleBar" Height="72" Padding="20,0,158,0" Background="Transparent">
+            <Grid x:Name="AppTitleBar" Height="72" Padding="20,0,150,0" Background="Transparent">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <Image x:Name="HeaderIcon" Width="36" Height="36" Stretch="Uniform" VerticalAlignment="Center"
                        Margin="0,2,12,0" AutomationProperties.Name="Universal Watermark Disabler 3 icon" />
                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-                    <StackPanel Orientation="Horizontal" Spacing="0">
-                        <TextBlock Text="UWD" FontFamily="Segoe UI Black" FontSize="23" Foreground="{StaticResource WhiteBrush}" />
-                        <TextBlock Text="3" FontFamily="Segoe UI Black" FontSize="23" Foreground="{StaticResource SignalBrush}" />
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <StackPanel Orientation="Horizontal" Spacing="0">
+                            <TextBlock Text="UWD" FontFamily="Segoe UI Black" FontSize="23" Foreground="{StaticResource WhiteBrush}" />
+                            <TextBlock Text="3" FontFamily="Segoe UI Black" FontSize="23" Foreground="{StaticResource SignalBrush}" />
+                        </StackPanel>
+                        <TextBlock x:Name="HeaderVersionText" VerticalAlignment="Bottom" Margin="0,0,0,3"
+                                   FontFamily="Cascadia Mono, Consolas" FontSize="11" Foreground="{StaticResource TextDimBrush}" />
                     </StackPanel>
                     <TextBlock Text="UNIVERSAL WATERMARK DISABLER 3" FontFamily="Cascadia Mono, Consolas" FontSize="9.5"
                                CharacterSpacing="90" Foreground="{StaticResource TextDimBrush}" Margin="0,-2,0,0" />
                 </StackPanel>
-                <TextBlock Grid.Column="2" x:Name="HeaderVersionText" VerticalAlignment="Center" Margin="0,2,0,0"
-                           FontFamily="Cascadia Mono, Consolas" FontSize="11" Foreground="{StaticResource TextDimBrush}" />
             </Grid>
         </Border>
 
