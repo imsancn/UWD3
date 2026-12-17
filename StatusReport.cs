@@ -1,4 +1,4 @@
-namespace WatermarkGuard;
+namespace UWD3;
 
 internal enum StatusKind
 {

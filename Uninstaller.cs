@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32;
 
-namespace WatermarkGuard;
+namespace UWD3;
 
 /// <summary>
 /// Built-in uninstaller: validates the installation layout, restores the svsvc setting,
@@ -14,7 +14,7 @@ namespace WatermarkGuard;
 /// </summary>
 internal static class Uninstaller
 {
-    private const string PayloadManifestName = "WatermarkGuard.payload.txt";
+    private const string PayloadManifestName = "UWD3.payload.txt";
     private const int IdYes = 6;
     private const uint MbYesNo = 0x00000004;
     private const uint MbIconWarning = 0x00000030;
@@ -41,7 +41,7 @@ internal static class Uninstaller
         var executablePath = GetExecutablePath();
         var installDirectory = GetInstallDirectory(executablePath);
         var localAppDataDirectory = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WatermarkGuard");
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "UWD3");
         var extractionDirectory = GetSingleFileExtractionDirectory(installDirectory);
         var singleFileMode = extractionDirectory is not null;
 
@@ -77,9 +77,9 @@ internal static class Uninstaller
         try { StartupRegistration.SetEnabled(false); }
         catch { /* Best effort; the per-user preferences key is removed below. */ }
 
-        DeleteRegistryTree(@"Software\XZDDev\WatermarkGuard");
+        DeleteRegistryTree(@"Software\XZDDev\UWD3");
         DeleteEmptyRegistryKey(@"Software\XZDDev");
-        DeleteRegistryTree(@"Software\WatermarkGuard");
+        DeleteRegistryTree(@"Software\UWD3");
 
         TryDeleteDirectory(localAppDataDirectory);
 
@@ -144,9 +144,9 @@ internal static class Uninstaller
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         if (!baseDirectory.StartsWith(tempRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
             return null;
-        // Only clean the single-file extraction folder, which lives under <temp>\.net\WatermarkGuard\<hash>.
+        // Only clean the single-file extraction folder, which lives under <temp>\.net\UWD3\<hash>.
         if (!baseDirectory.Split(Path.DirectorySeparatorChar)
-                .Any(part => part.Equals("WatermarkGuard", StringComparison.OrdinalIgnoreCase)))
+                .Any(part => part.Equals("UWD3", StringComparison.OrdinalIgnoreCase)))
             return null;
         return baseDirectory;
     }
@@ -188,8 +188,8 @@ internal static class Uninstaller
             }
         }
 
-        if (!expectedFiles.Contains(Path.GetFullPath(Path.Combine(installDirectory, "WatermarkGuard.exe"))) ||
-            !expectedFiles.Contains(Path.GetFullPath(Path.Combine(installDirectory, "WatermarkGuard.dll"))))
+        if (!expectedFiles.Contains(Path.GetFullPath(Path.Combine(installDirectory, "UWD3.exe"))) ||
+            !expectedFiles.Contains(Path.GetFullPath(Path.Combine(installDirectory, "UWD3.dll"))))
             throw new InvalidOperationException(Loc.T("UninstallPayloadManifestIncomplete"));
 
         var unexpected = new List<string>();
@@ -244,7 +244,7 @@ internal static class Uninstaller
     private static void StopOtherInstances(string executablePath, string? extractionDirectory)
     {
         var remaining = new List<string>();
-        foreach (var process in Process.GetProcessesByName("WatermarkGuard"))
+        foreach (var process in Process.GetProcessesByName("UWD3"))
         {
             using (process)
             {

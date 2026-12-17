@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-namespace WatermarkGuard;
+namespace UWD3;
 
 /// <summary>
 /// Resolves the painter from the installed shell32 PDB when available, then
@@ -59,7 +59,7 @@ internal static class WatermarkNeighborResolver
         // exact PDB. Do the same first; public PDB function symbols are the
         // supported record for this routine and may not carry a symbol size.
         var cache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "WatermarkGuard", "Symbols", "references");
+            "UWD3", "Symbols", "references");
         Directory.CreateDirectory(cache);
         var exactPdbIssue = Loc.T("ResolverNoUsablePdbIdentity");
         try
@@ -151,7 +151,7 @@ internal static class WatermarkNeighborResolver
     private static HttpClient CreateHttpClient()
     {
         var client = new HttpClient { Timeout = TimeSpan.FromSeconds(90) };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("WatermarkGuard/1.0");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("UWD3/1.1");
         return client;
     }
 

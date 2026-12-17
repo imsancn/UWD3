@@ -1,14 +1,14 @@
 using Microsoft.Win32;
 using System.Diagnostics;
 
-namespace WatermarkGuard;
+namespace UWD3;
 
 internal static class StartupRegistration
 {
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string ValueName = "WatermarkGuard";
-    private const string PreferencesKey = @"Software\XZDDev\WatermarkGuard";
-    private const string StartMinimizedValueName = "StartMinimized";
+    private const string ValueName = "UWD3";
+    private const string PreferencesKey = @"Software\XZDDev\UWD3";
+    private const string StartWithWindowsPreference = "StartWithWindows";
 
     public static bool IsEnabled
     {
@@ -19,20 +19,21 @@ internal static class StartupRegistration
         }
     }
 
-    public static bool IsStartMinimized
+    private static bool HasPreference
     {
         get
         {
             using var preferences = Registry.CurrentUser.OpenSubKey(PreferencesKey, writable: false);
-            if (preferences?.GetValue(StartMinimizedValueName) is int setting)
-                return setting != 0;
-
-            // Preserve the previous sign-in behavior for existing installs
-            // until the user chooses a value in the new setting.
-            using var run = Registry.CurrentUser.OpenSubKey(RunKey, writable: false);
-            return run?.GetValue(ValueName) is string command &&
-                   command.Contains("--background", StringComparison.OrdinalIgnoreCase);
+            return preferences?.GetValue(StartWithWindowsPreference) is int;
         }
+    }
+
+    /// <summary>Enables sign-in startup on first run unless the user already made a choice.</summary>
+    public static void EnsureDefaultEnabled()
+    {
+        if (HasPreference) return;
+        try { SetEnabled(true); }
+        catch { /* startup itself should still succeed if the Run key cannot be written */ }
     }
 
     public static void SetEnabled(bool enabled)
@@ -42,28 +43,15 @@ internal static class StartupRegistration
         {
             var path = Environment.ProcessPath ?? Process.GetCurrentProcess().MainModule?.FileName
                 ?? throw new InvalidOperationException(Loc.T("StartupExecutableNotFound"));
-            var backgroundArgument = IsStartMinimized ? " --background" : string.Empty;
-            key.SetValue(ValueName, $"\"{path}\"{backgroundArgument}");
+            // Sign-in starts silently in the tray; the window stays out of the way until opened.
+            key.SetValue(ValueName, $"\"{path}\" --background");
         }
         else
         {
-            if (IsStartMinimized)
-            {
-                using var preferences = Registry.CurrentUser.OpenSubKey(PreferencesKey, writable: true) ??
-                                       Registry.CurrentUser.CreateSubKey(PreferencesKey, writable: true);
-                if (preferences?.GetValue(StartMinimizedValueName) is not int)
-                    preferences?.SetValue(StartMinimizedValueName, 1, RegistryValueKind.DWord);
-            }
             key.DeleteValue(ValueName, throwOnMissingValue: false);
         }
-    }
 
-    public static void SetStartMinimized(bool enabled)
-    {
         using var preferences = Registry.CurrentUser.CreateSubKey(PreferencesKey, writable: true);
-        preferences.SetValue(StartMinimizedValueName, enabled ? 1 : 0, RegistryValueKind.DWord);
-
-        // Keep the sign-in command in sync with the user's launch preference.
-        if (IsEnabled) SetEnabled(true);
+        preferences.SetValue(StartWithWindowsPreference, enabled ? 1 : 0, RegistryValueKind.DWord);
     }
 }

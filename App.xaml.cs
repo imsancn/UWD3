@@ -1,16 +1,20 @@
 using Microsoft.UI.Xaml;
 using System.Runtime.InteropServices;
 
-namespace WatermarkGuard;
+namespace UWD3;
 
 public partial class App : Microsoft.UI.Xaml.Application
 {
     private MainWindow? _window;
+    private BackgroundSession? _background;
 
     public App()
     {
         InitializeComponent();
     }
+
+    private static bool IsBackgroundStart() => Environment.GetCommandLineArgs().Skip(1)
+        .Any(argument => argument.Equals("--background", StringComparison.OrdinalIgnoreCase));
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
@@ -38,12 +42,17 @@ public partial class App : Microsoft.UI.Xaml.Application
                 return;
             }
 
-            _window = new MainWindow();
-            _window.Activate();
-            var startInBackground = Environment.GetCommandLineArgs().Skip(1)
-                .Any(argument => argument.Equals("--background", StringComparison.OrdinalIgnoreCase));
-            if (StartupRegistration.IsStartMinimized || startInBackground)
-                _window.HideToTray();
+            StartupRegistration.EnsureDefaultEnabled();
+            if (IsBackgroundStart())
+            {
+                // Sign-in start stays a native tray host plus monitor; the WinUI window is
+                // only created if the user opens the app from the tray icon.
+                _background = new BackgroundSession(ShowMainWindow);
+            }
+            else
+            {
+                ShowMainWindow();
+            }
         }
         catch (Exception ex)
         {
@@ -55,6 +64,15 @@ public partial class App : Microsoft.UI.Xaml.Application
             var details = $"{ex}{location}\nHRESULT: 0x{ex.HResult:X8}";
             MessageBoxW(IntPtr.Zero, Loc.F("StartupFailedMessage", details), Loc.T("StartupFailedCaption"), 0x10);
         }
+    }
+
+    private void ShowMainWindow()
+    {
+        var background = _background;
+        _background = null;
+        background?.Dispose();
+        _window = new MainWindow();
+        _window.Activate();
     }
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]

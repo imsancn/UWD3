@@ -1,12 +1,16 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
-namespace WatermarkGuard;
+namespace UWD3;
 
 /// <summary>Resolves the watermark routine from the installed shell32 PDB and patches only the live Explorer process.</summary>
 internal static class WatermarkPatcher
 {
     private static readonly object SymbolLock = new();
+    // RVA resolution is tied to the installed shell32.dll. Caching the validated
+    // result avoids re-reading the 16 MB DLL and parsing the cached PDB on every
+    // Explorer restart or switch toggle; any Windows update changes the stamp.
+    private static (string ImagePath, long Length, DateTime LastWriteUtc, ulong Rva, string Resolution)? _cachedResolution;
 
     public static StatusReport Apply(int processId)
     {
@@ -150,12 +154,23 @@ internal static class WatermarkPatcher
         lock (SymbolLock)
         {
             var image = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "System32", "shell32.dll");
+            var info = new FileInfo(image);
+            if (_cachedResolution is { } cached && cached.ImagePath == image &&
+                cached.Length == info.Length && cached.LastWriteUtc == info.LastWriteTimeUtc)
+            {
+                return (cached.Rva, cached.Resolution);
+            }
+
             // Resolve directly from shell32.dll's CodeView GUID+age PDB first,
             // following UWD2. The neighboring-build match is the only fallback.
             var bytes = File.ReadAllBytes(image);
             var resolved = WatermarkNeighborResolver.TryResolve(image, bytes,
                 RuntimeInformation.ProcessArchitecture, out var diagnostic);
-            if (resolved is { } match) return (match.Rva, match.Resolution);
+            if (resolved is { } match)
+            {
+                _cachedResolution = (image, info.Length, info.LastWriteTimeUtc, match.Rva, match.Resolution);
+                return (match.Rva, match.Resolution);
+            }
             throw new InvalidOperationException(Loc.F("PatcherNoChangeMade", diagnostic));
         }
     }

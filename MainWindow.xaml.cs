@@ -1,63 +1,60 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Windowing;
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
 using Windows.Storage;
+using Windows.UI;
 
-namespace WatermarkGuard;
+namespace UWD3;
 
 public sealed partial class MainWindow : Window
 {
+    private static readonly SolidColorBrush HeroNormalBrush = new(Color.FromArgb(255, 245, 244, 238));
+    private static readonly SolidColorBrush HeroErrorBrush = new(Color.FromArgb(255, 228, 87, 45));
+
     private readonly ExplorerMonitor _monitor = new();
+    private readonly WindowsSpecsInfo _windowsSpecs = WindowsSpecsReader.Read();
     private readonly TrayHost _tray;
     private readonly string? _version;
     private StatusReport _lastStatus = StatusReport.Starting;
-    private SvsvcStatus _svsvcStatus = new(SvsvcStatusKind.Current, 0, false, string.Empty);
     private bool _loading;
     private bool _allowClose;
-
-    private enum SvsvcStatusKind
-    {
-        Current,
-        Disabled,
-        Restored,
-        NoSavedValue,
-        ReadFailed,
-        ChangeFailed,
-        RestoreFailed
-    }
-
-    private readonly record struct SvsvcStatus(SvsvcStatusKind Kind, int Value = 0, bool HasSaved = false, string Detail = "");
 
     public MainWindow()
     {
         InitializeComponent();
         _ = LoadHeaderIconAsync();
         _version = typeof(MainWindow).Assembly.GetName().Version?.ToString(3);
-        var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "WatermarkGuard.ico");
+        var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "UWD3.ico");
         AppWindow.SetIcon(iconPath);
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         var dpiScale = GetDpiForWindow(hwnd) / 96.0;
         AppWindow.Resize(new Windows.Graphics.SizeInt32(
-            (int)Math.Round(640 * dpiScale),
-            (int)Math.Round(660 * dpiScale)));
+            (int)Math.Round(464 * dpiScale),
+            (int)Math.Round(508 * dpiScale)));
+
+        ExtendsContentIntoTitleBar = true;
+        SetTitleBar(AppTitleBar);
+        ApplyTitleBarColors();
+
         _tray = new TrayHost(hwnd, ShowWindow,
             () => DispatcherQueue.TryEnqueue(UninstallFromTray),
             () => DispatcherQueue.TryEnqueue(() => { _allowClose = true; Close(); }));
         _tray.Show();
+
         _loading = true;
         ApplySwitch.IsOn = true;
         PersistenceSwitch.IsOn = StartupRegistration.IsEnabled;
-        StartMinimizedSwitch.IsOn = StartupRegistration.IsStartMinimized;
-        UpdateSvsvcStatus();
         ApplyLanguage();
         _loading = false;
+
         _monitor.StatusChanged += Monitor_StatusChanged;
         _monitor.Start();
+
         Closed += (_, _) => { _monitor.Dispose(); _tray.Dispose(); };
         AppWindow.Closing += (_, e) =>
         {
@@ -69,13 +66,28 @@ public sealed partial class MainWindow : Window
 
     public void HideToTray() => AppWindow.Hide();
 
+    private void ApplyTitleBarColors()
+    {
+        var titleBar = AppWindow.TitleBar;
+        if (titleBar is null) return;
+        var transparent = Color.FromArgb(0, 0, 0, 0);
+        titleBar.ButtonBackgroundColor = transparent;
+        titleBar.ButtonInactiveBackgroundColor = transparent;
+        titleBar.ButtonForegroundColor = Color.FromArgb(255, 245, 244, 238);
+        titleBar.ButtonInactiveForegroundColor = Color.FromArgb(255, 139, 148, 159);
+        titleBar.ButtonHoverBackgroundColor = Color.FromArgb(255, 31, 41, 51);
+        titleBar.ButtonHoverForegroundColor = Color.FromArgb(255, 245, 244, 238);
+        titleBar.ButtonPressedBackgroundColor = Color.FromArgb(255, 48, 57, 69);
+        titleBar.ButtonPressedForegroundColor = Color.FromArgb(255, 245, 244, 238);
+    }
+
     private async Task LoadHeaderIconAsync()
     {
         try
         {
-            var file = await StorageFile.GetFileFromPathAsync(Path.Combine(AppContext.BaseDirectory, "Assets", "WatermarkGuardIcon.png"));
+            var file = await StorageFile.GetFileFromPathAsync(Path.Combine(AppContext.BaseDirectory, "Assets", "UWD3Icon.png"));
             using var stream = await file.OpenReadAsync();
-            var image = new BitmapImage();
+            var image = new BitmapImage { DecodePixelWidth = 128 };
             await image.SetSourceAsync(stream);
             HeaderIcon.Source = image;
         }
@@ -95,40 +107,47 @@ public sealed partial class MainWindow : Window
     {
         Title = Loc.T("AppName");
         AutomationProperties.SetName(HeaderIcon, Loc.T("HeaderIconName"));
-        HeaderTitleText.Text = Loc.T("AppName");
-        SubtitleText.Text = Loc.T("Subtitle");
-        StatusCardTitleText.Text = Loc.T("CurrentStatus");
-        SettingsButton.Content = Loc.T("OpenInsiderSettings");
-        ActivationSettingsButton.Content = Loc.T("OpenActivationSettings");
-        ApplySwitch.Header = Loc.T("ApplySwitchHeader");
-        ApplySwitch.OnContent = Loc.T("ToggleOn");
-        ApplySwitch.OffContent = Loc.T("ToggleOff");
-        PersistenceSwitch.Header = Loc.T("KeepActiveHeader");
-        PersistenceSwitch.OnContent = Loc.T("ToggleOn");
-        PersistenceSwitch.OffContent = Loc.T("ToggleOff");
-        StartMinimizedSwitch.Header = Loc.T("StartMinimizedHeader");
-        StartMinimizedSwitch.OnContent = Loc.T("ToggleOn");
-        StartMinimizedSwitch.OffContent = Loc.T("ToggleOff");
-        BetaCardTitleText.Text = Loc.T("BetaCardTitle");
-        BetaCardDescriptionText.Text = Loc.T("BetaCardDescription");
-        DisableActivationWatermarkButton.Content = Loc.T("SetSvsvcDisabled");
-        RestoreSvsvcButton.Content = Loc.T("RestorePreviousSetting");
-        CaveatInfoBar.Title = Loc.T("CaveatTitle");
-        CaveatInfoBar.Message = Loc.T("CaveatMessage");
-        FooterNoteText.Text = Loc.T("FooterNote");
-        VersionText.Text = Loc.F("Version", _version ?? Loc.T("VersionUnknown"));
-        CreatedByText.Text = Loc.T("CreatedBy");
-        InspiredByLink.Content = Loc.T("InspiredBy");
-        LanguageLabelText.Text = Loc.T("LanguageLabel");
+        HeaderVersionText.Text = string.IsNullOrEmpty(_version) ? string.Empty : "v" + _version;
+
+        HeroKickerText.Text = Loc.T("ApplySwitchHeader");
+        AutomationProperties.SetName(ApplySwitch, Loc.T("ApplySwitchHeader"));
+        PersistenceSwitchLabel.Text = Loc.T("KeepActiveHeader");
+        PersistenceHintText.Text = Loc.T("PersistenceHint");
+        AutomationProperties.SetName(PersistenceSwitch, Loc.T("KeepActiveHeader"));
+
+        SpecsTitleText.Text = Loc.T("WindowsSpecsTitle");
+        SpecsExpandLabel.Text = Loc.T(SpecsPanel.Visibility == Visibility.Visible ? "CollapseDetails" : "Details");
+        SpecEditionLabel.Text = Loc.T("SpecEdition");
+        SpecVersionLabel.Text = Loc.T("SpecVersion");
+        SpecInstalledLabel.Text = Loc.T("SpecInstalled");
+        SpecEvaluationLabel.Text = Loc.T("SpecEvaluation");
+        SpecOsBuildLabel.Text = Loc.T("SpecOsBuild");
+        SpecExperienceLabel.Text = Loc.T("SpecExperience");
+        SpecEditionValue.Text = _windowsSpecs.Edition;
+        SpecVersionValue.Text = _windowsSpecs.DisplayVersion;
+        SpecInstalledValue.Text = _windowsSpecs.InstallDate;
+        SpecEvaluationValue.Text = _windowsSpecs.EvaluationEndDate;
+        SpecOsBuildValue.Text = _windowsSpecs.OsBuild;
+        SpecExperienceValue.Text = string.IsNullOrEmpty(_windowsSpecs.ExperiencePackVersion)
+            ? "—"
+            : Loc.F("FeatureExperiencePackName", _windowsSpecs.ExperiencePackVersion);
+        SpecsSummaryText.Text = string.Join(" · ", new[]
+        {
+            _windowsSpecs.Edition,
+            _windowsSpecs.OsBuild,
+            _windowsSpecs.DisplayVersion
+        }.Where(part => !string.IsNullOrWhiteSpace(part)));
+        SystemText.Text = Loc.F("SystemArchitectureRole", RuntimeInformation.ProcessArchitecture,
+            Loc.T(IsAdministrator() ? "RoleAdministrator" : "RoleStandardUser"));
+
+        FooterNoteText.Text = Loc.T("FooterDisclaimer");
+        CreditsText.Text = Loc.T("Credits");
         LanguageSystemItem.Content = Loc.T("LanguageSystem");
         LanguageEnglishItem.Content = Loc.T("LanguageEnglish");
         LanguageChineseItem.Content = Loc.T("LanguageChinese");
         LanguageComboBox.SelectedIndex = (int)Loc.Preference;
-        SystemText.Text = Loc.F("SystemInfo", Environment.OSVersion.Version,
-            RuntimeInformation.ProcessArchitecture,
-            Loc.T(IsAdministrator() ? "RoleAdministrator" : "RoleStandardUser"));
+
         RenderStatus();
-        RenderSvsvcStatus();
     }
 
     private void LanguageComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -138,6 +157,14 @@ public sealed partial class MainWindow : Window
         if (preference == Loc.Preference) return;
         Loc.SetPreference(preference);
         ApplyLanguage();
+    }
+
+    private void SpecsToggleButton_Click(object sender, RoutedEventArgs e)
+    {
+        var expand = SpecsPanel.Visibility != Visibility.Visible;
+        SpecsPanel.Visibility = expand ? Visibility.Visible : Visibility.Collapsed;
+        SpecsChevron.Glyph = expand ? "\uE70E" : "\uE70D";
+        SpecsExpandLabel.Text = Loc.T(expand ? "CollapseDetails" : "Details");
     }
 
     private void Monitor_StatusChanged(object? sender, StatusReport report) =>
@@ -187,10 +214,26 @@ public sealed partial class MainWindow : Window
 
     private void RenderStatus()
     {
-        StatusText.Text = _lastStatus.GetSummary();
+        var headlineKey = _lastStatus.Kind switch
+        {
+            StatusKind.Starting or StatusKind.LookingForRoutine or StatusKind.Restoring or
+                StatusKind.ExplorerRestarted or StatusKind.Watching => "HeroApplying",
+            StatusKind.Applied or StatusKind.AlreadyDisabled => "HeroRemoved",
+            StatusKind.Restored or StatusKind.AlreadyRestored or StatusKind.Paused => "HeroRestored",
+            StatusKind.ExplorerNotRunning or StatusKind.ExplorerExited => "HeroWaiting",
+            StatusKind.ApplyFailed or StatusKind.RestoreFailed or StatusKind.MonitorError or
+                StatusKind.UnsupportedArchitecture or StatusKind.Shell32Missing or
+                StatusKind.UnexpectedCodeRegion => "HeroFailed",
+            _ => "HeroNotice"
+        };
+
+        HeroStatusText.Text = Loc.T(headlineKey);
+        HeroStatusText.Foreground = headlineKey == "HeroFailed" ? HeroErrorBrush : HeroNormalBrush;
+        HeroSummaryText.Text = _lastStatus.GetSummary();
         var detail = _lastStatus.GetDetail();
-        StatusDetailText.Text = detail;
-        StatusDetailText.Visibility = string.IsNullOrWhiteSpace(detail) ? Visibility.Collapsed : Visibility.Visible;
+        HeroDetailText.Text = detail;
+        HeroDetailText.Visibility = string.IsNullOrWhiteSpace(detail) ? Visibility.Collapsed : Visibility.Visible;
+        ToolTipService.SetToolTip(HeroDetailText, string.IsNullOrWhiteSpace(detail) ? null : detail);
     }
 
     private void PersistenceSwitch_Toggled(object sender, RoutedEventArgs e)
@@ -208,116 +251,6 @@ public sealed partial class MainWindow : Window
             SetStatus(StatusReport.Custom(Loc.F("StatusSignInSettingFailed", ex.Message)));
         }
     }
-
-    private void StartMinimizedSwitch_Toggled(object sender, RoutedEventArgs e)
-    {
-        if (_loading) return;
-        try
-        {
-            StartupRegistration.SetStartMinimized(StartMinimizedSwitch.IsOn);
-        }
-        catch (Exception ex)
-        {
-            _loading = true;
-            StartMinimizedSwitch.IsOn = StartupRegistration.IsStartMinimized;
-            _loading = false;
-            SetStatus(StatusReport.Custom(Loc.F("StatusStartMinimizedSettingFailed", ex.Message)));
-        }
-    }
-
-    private void SettingsButton_Click(object sender, RoutedEventArgs e) =>
-        Process.Start(new ProcessStartInfo("ms-settings:windowsinsiderprogram") { UseShellExecute = true });
-
-    private void ActivationSettingsButton_Click(object sender, RoutedEventArgs e) =>
-        Process.Start(new ProcessStartInfo("ms-settings:activation") { UseShellExecute = true });
-
-    private async void DisableActivationWatermarkButton_Click(object sender, RoutedEventArgs e)
-    {
-        var confirmation = new ContentDialog
-        {
-            XamlRoot = Content.XamlRoot,
-            Title = Loc.T("BetaDialogTitle"),
-            Content = Loc.T("BetaDialogContent"),
-            PrimaryButtonText = Loc.T("BetaDialogPrimary"),
-            CloseButtonText = Loc.T("BetaDialogCancel"),
-            DefaultButton = ContentDialogButton.Close
-        };
-        if (await confirmation.ShowAsync() != ContentDialogResult.Primary) return;
-
-        try
-        {
-            if (!SvsvcSettings.HasSavedStartValue())
-                SvsvcSettings.SaveStartValue(SvsvcSettings.ReadStartValue());
-
-            await SvsvcSettings.SetStartValueElevatedAsync(4);
-            _svsvcStatus = new SvsvcStatus(SvsvcStatusKind.Disabled);
-            RenderSvsvcStatus();
-            UpdateRestoreButton();
-        }
-        catch (Exception ex)
-        {
-            _svsvcStatus = new SvsvcStatus(SvsvcStatusKind.ChangeFailed, Detail: ex.Message);
-            RenderSvsvcStatus();
-        }
-    }
-
-    private async void RestoreSvsvcButton_Click(object sender, RoutedEventArgs e)
-    {
-        var originalStart = SvsvcSettings.ReadSavedStartValue();
-        if (originalStart is null)
-        {
-            _svsvcStatus = new SvsvcStatus(SvsvcStatusKind.NoSavedValue);
-            RenderSvsvcStatus();
-            return;
-        }
-
-        try
-        {
-            await SvsvcSettings.SetStartValueElevatedAsync(originalStart.Value);
-            SvsvcSettings.ClearSavedStartValue();
-            _svsvcStatus = new SvsvcStatus(SvsvcStatusKind.Restored, originalStart.Value);
-            RenderSvsvcStatus();
-            UpdateRestoreButton();
-        }
-        catch (Exception ex)
-        {
-            _svsvcStatus = new SvsvcStatus(SvsvcStatusKind.RestoreFailed, Detail: ex.Message);
-            RenderSvsvcStatus();
-        }
-    }
-
-    private void UpdateSvsvcStatus()
-    {
-        try
-        {
-            _svsvcStatus = new SvsvcStatus(SvsvcStatusKind.Current, SvsvcSettings.ReadStartValue(), SvsvcSettings.HasSavedStartValue());
-        }
-        catch (Exception ex)
-        {
-            _svsvcStatus = new SvsvcStatus(SvsvcStatusKind.ReadFailed, Detail: ex.Message);
-        }
-        RenderSvsvcStatus();
-        UpdateRestoreButton();
-    }
-
-    private void RenderSvsvcStatus()
-    {
-        SvsvcStatusText.Text = _svsvcStatus.Kind switch
-        {
-            SvsvcStatusKind.Current => Loc.F("SvsvcCurrent", _svsvcStatus.Value,
-                Loc.T(_svsvcStatus.HasSaved ? "SvsvcSavedAvailable" : "SvsvcSavedNotSet")),
-            SvsvcStatusKind.Disabled => Loc.T("SvsvcDisabled"),
-            SvsvcStatusKind.Restored => Loc.F("SvsvcRestored", _svsvcStatus.Value),
-            SvsvcStatusKind.NoSavedValue => Loc.T("SvsvcNoSavedValue"),
-            SvsvcStatusKind.ReadFailed => Loc.F("SvsvcReadFailed", _svsvcStatus.Detail),
-            SvsvcStatusKind.ChangeFailed => Loc.F("SvsvcChangeFailed", _svsvcStatus.Detail),
-            SvsvcStatusKind.RestoreFailed => Loc.F("SvsvcRestoreFailed", _svsvcStatus.Detail),
-            _ => string.Empty
-        };
-    }
-
-    private void UpdateRestoreButton() =>
-        RestoreSvsvcButton.IsEnabled = SvsvcSettings.HasSavedStartValue();
 
     private async void UninstallFromTray()
     {

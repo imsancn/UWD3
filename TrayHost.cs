@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace WatermarkGuard;
+namespace UWD3;
 
 /// <summary>Small native notification-area icon; avoids mixing WinForms with WinUI XAML.</summary>
 internal sealed class TrayHost : IDisposable
@@ -41,7 +41,7 @@ internal sealed class TrayHost : IDisposable
         _showWindow = showWindow;
         _uninstall = uninstall;
         _exit = exit;
-        var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "WatermarkGuard.ico");
+        var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "UWD3.ico");
         _icon = LoadImageW(IntPtr.Zero, iconPath, ImageIcon, 32, 32, LoadFromFile);
         if (_icon == IntPtr.Zero)
             throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), Loc.T("TrayIconLoadFailed"));

@@ -1,13 +1,13 @@
 using Microsoft.Win32;
 using System.Diagnostics;
 
-namespace WatermarkGuard;
+namespace UWD3;
 
 /// <summary>Reads and updates the Spot Verifier (svsvc) service startup value and remembers the original value for restore.</summary>
 internal static class SvsvcSettings
 {
     private const string ServiceRegistryPath = @"SYSTEM\CurrentControlSet\Services\svsvc";
-    private const string UserSettingsPath = @"Software\WatermarkGuard";
+    private const string UserSettingsPath = @"Software\UWD3";
     private const string OriginalStartValueName = "SvsvcOriginalStart";
 
     public static int ReadStartValue()

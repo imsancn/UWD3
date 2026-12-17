@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
-namespace WatermarkGuard;
+namespace UWD3;
 
 internal sealed class ExplorerMonitor : IDisposable
 {
@@ -73,7 +73,15 @@ internal sealed class ExplorerMonitor : IDisposable
             try
             {
                 var explorerPid = FindExplorerPid();
-                if (explorerPid is not null && (explorerPid.Value != _lastExplorerPid || (_needsRetry && DateTime.UtcNow >= _retryAfterUtc)))
+                if (explorerPid is null)
+                {
+                    // Explorer is not running yet (or is mid-restart); keep the
+                    // wait short here because there is no process handle to wait on.
+                    await Task.Delay(TimeSpan.FromSeconds(2), token);
+                    continue;
+                }
+
+                if (explorerPid.Value != _lastExplorerPid || (_needsRetry && DateTime.UtcNow >= _retryAfterUtc))
                 {
                     _lastExplorerPid = explorerPid.Value;
                     StatusChanged?.Invoke(this, StatusReport.ExplorerRestarted(explorerPid.Value));
@@ -81,15 +89,40 @@ internal sealed class ExplorerMonitor : IDisposable
                     StatusChanged?.Invoke(this, result);
                     _needsRetry = result.Kind is not (StatusKind.Applied or StatusKind.AlreadyDisabled);
                     _retryAfterUtc = DateTime.UtcNow.AddSeconds(30);
+                    if (_needsRetry)
+                    {
+                        await Task.Delay(TimeSpan.FromSeconds(30), token);
+                        continue;
+                    }
                 }
+
+                // Idle path: block on the shell Explorer process exiting instead of
+                // polling GetShellWindow every 2 seconds. The 15 s timeout is only a
+                // safety net in case the desktop window changes owner in-process.
+                await WaitForExplorerExitAsync(explorerPid.Value, token);
             }
+            catch (OperationCanceledException) { break; }
             catch (Exception ex)
             {
                 StatusChanged?.Invoke(this, StatusReport.MonitorError(ex.Message));
+                try { await Task.Delay(TimeSpan.FromSeconds(5), token); }
+                catch (OperationCanceledException) { break; }
             }
-            try { await Task.Delay(TimeSpan.FromSeconds(2), token); }
-            catch (OperationCanceledException) { break; }
         }
+    }
+
+    private static async Task WaitForExplorerExitAsync(int processId, CancellationToken token)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(processId);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(15));
+            await process.WaitForExitAsync(timeout.Token);
+        }
+        catch (ArgumentException) { /* process already exited */ }
+        catch (InvalidOperationException) { /* process already exited */ }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested) { /* safety re-check */ }
     }
 
     private static int? FindExplorerPid()
