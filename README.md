@@ -1,10 +1,20 @@
 # Universal Watermark Disabler 3 (UWD3)
 
+English | [简体中文](README.zh-CN.md)
+
 <img src="Assets/UWD3Icon.png" alt="Universal Watermark Disabler 3 (UWD3) icon" width="420" />
 
 Universal Watermark Disabler 3 (UWD3) is the third generation of the Universal Watermark Disabler series. It is a WinUI 3 utility for keeping the Windows Insider build watermark hidden while the current user's Explorer process is running. It resolves the watermark routine from the installed `shell32.dll` PDB and, when Microsoft has not published that symbol for the current build, validates a match from a nearby Insider PDB. It patches the live `explorer.exe` process and watches for Explorer restarts so it can apply the change again. It can also start silently in the notification area when you sign in.
 
+## Effect and screenshots
+
+![Before and after: the Insider Preview evaluation watermark is removed from the desktop](Assets/UWD3-Effect.png)
+
+*Before / after: turning on **Remove desktop watermark** clears the bottom-right Insider Preview evaluation watermark live, without restarting Explorer.*
+
 ![UWD3 running on Windows 11 Insider build 29728](Assets/UWD3-Screenshot.png)
+
+*UWD3 running on Windows 11 Insider Preview build 29728.*
 
 Created by [@imsancn](https://github.com/imsancn) · Code by 大肥鱼 (DeepSeek)
 
