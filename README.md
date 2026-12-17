@@ -15,6 +15,7 @@ Created by [@XZDDev](https://github.com/XZDDev) · [xzddev.uk](https://xzddev.uk
 3. Launch Watermark Guard. On first use, it needs internet access to retrieve the matching or nearby Microsoft PDB and, when needed, the reference `shell32.dll`; these are cached in `%LOCALAPPDATA%\WatermarkGuard\Symbols`.
 4. Leave the app running in the notification area to monitor Explorer. Closing the window minimizes it there; choose **Exit** from the tray menu to stop it.
 5. Turn on **Keep active across Explorer and Windows restarts** to run Watermark Guard at sign-in and reapply after Explorer restarts. Turn on **Start minimized to system tray** to hide its window when the app launches. Both settings apply only to your Windows account.
+6. Use the language selector at the bottom of the window to follow Windows or switch between English and Simplified Chinese. The choice is saved for your Windows account.
 
 The app's **Apply now** button retries the current Explorer process. A nearby-build match is accepted only when multiple code anchors identify one candidate and the candidate is a function entry with the same size as the PDB reference. Explorer or Windows updates can change the internal routine.
 
@@ -33,6 +34,19 @@ Watermark Guard adds several steps around that shared core:
 - **Tracks Explorer restarts.** Watermark Guard watches for the desktop Explorer process to restart and applies the change again. UWD2 asks users to add it to startup if they want it to run again after a restart.
 
 The exact PDB and nearby reference files are cached under `%LOCALAPPDATA%\WatermarkGuard\Symbols`. If neither symbol route produces a validated function, Watermark Guard reports the failure and leaves Explorer memory unchanged.
+
+## Uninstall
+
+Watermark Guard includes its own uninstaller. Right-click the tray icon and choose **Uninstall Watermark Guard…**, or run:
+
+```powershell
+WatermarkGuard.exe --uninstall
+WatermarkGuard.exe --uninstall --silent --restart-explorer
+```
+
+The uninstaller restores the original `svsvc` startup value if the activation-watermark beta was used, stops other running instances from the same installation, removes the sign-in entry, per-user settings and cached symbols, and deletes only files owned by Watermark Guard after exit. For single-file builds only `WatermarkGuard.exe` (and its temporary extraction folder) is removed; unrelated files in the same folder are kept. Folder deployments include `WatermarkGuard.payload.txt`; if unknown files are present the uninstaller stops rather than deleting them. Installations whose folder is not writable must be uninstalled by running as administrator.
+
+Interactive use restarts Explorer so the desktop watermark returns immediately; open File Explorer windows close. `--silent` skips the confirmation dialog, and in silent mode Explorer is restarted only when `--restart-explorer` is also passed (or have your installer restart Explorer/Restart Windows). Restart Windows if `svsvc` had to be restored.
 
 ## Contributor setup
 

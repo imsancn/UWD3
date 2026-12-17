@@ -6,16 +6,43 @@
     <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
     <UseWinUI>true</UseWinUI>
     <WindowsPackageType>None</WindowsPackageType>
+    <EnableMsixTooling>true</EnableMsixTooling>
     <WindowsAppSDKSelfContained Condition="'$(WindowsAppSDKSelfContained)' == ''">false</WindowsAppSDKSelfContained>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <WindowsAppSDKVersion>2.7.2</WindowsAppSDKVersion>
     <Platforms>AnyCPU;x86;ARM64;x64</Platforms>
     <ApplicationIcon>Assets\WatermarkGuard.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <DefaultItemExcludes>$(DefaultItemExcludes);artifacts\**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="$(WindowsAppSDKVersion)" />
     <None Update="Assets\WatermarkGuard.ico" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Assets\WatermarkGuardIcon.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+  <!-- Folder deployments get a manifest so the uninstaller only removes files owned by this app. -->
+  <Target Name="GeneratePayloadManifestForBuild" AfterTargets="Build" Condition="'$(PublishSingleFile)' != 'true'">
+    <ItemGroup>
+      <_PayloadManifestFiles Remove="@(_PayloadManifestFiles)" />
+      <_PayloadManifestFiles Include="$(TargetDir)**\*" />
+      <_PayloadManifestLines Remove="@(_PayloadManifestLines)" />
+      <_PayloadManifestLines Include="@(_PayloadManifestFiles->'%(RecursiveDir)%(Filename)%(Extension)')"
+                             Condition="'%(Filename)%(Extension)' != 'WatermarkGuard.payload.txt'" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(TargetDir)WatermarkGuard.payload.txt" Lines="@(_PayloadManifestLines)" Overwrite="true" Encoding="UTF-8" />
+  </Target>
+  <Target Name="GeneratePayloadManifestForPublish" AfterTargets="Publish" Condition="'$(PublishSingleFile)' != 'true'">
+    <PropertyGroup>
+      <_PublishedPayloadRoot>$([MSBuild]::EnsureTrailingSlash('$(PublishDir)'))</_PublishedPayloadRoot>
+    </PropertyGroup>
+    <ItemGroup>
+      <_PublishedPayloadFiles Remove="@(_PublishedPayloadFiles)" />
+      <_PublishedPayloadFiles Include="$(_PublishedPayloadRoot)**\*" />
+      <_PublishedPayloadLines Remove="@(_PublishedPayloadLines)" />
+      <_PublishedPayloadLines Include="@(_PublishedPayloadFiles->'%(RecursiveDir)%(Filename)%(Extension)')"
+                              Condition="'%(Filename)%(Extension)' != 'WatermarkGuard.payload.txt'" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(_PublishedPayloadRoot)WatermarkGuard.payload.txt" Lines="@(_PublishedPayloadLines)" Overwrite="true" Encoding="UTF-8" />
+  </Target>
 </Project>

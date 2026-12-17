@@ -15,16 +15,19 @@ internal sealed class TrayHost : IDisposable
     private const uint NifIcon = 2;
     private const uint NifTip = 4;
     private const uint MfString = 0;
+    private const uint MfSeparator = 0x800;
     private const uint TpmRightButton = 2;
     private const uint TpmReturnCommand = 0x0100;
     private const int GwlpWndProc = -4;
     private const uint IdOpen = 1001;
     private const uint IdExit = 1002;
+    private const uint IdUninstall = 1003;
     private const uint ImageIcon = 1;
     private const uint LoadFromFile = 0x0010;
 
     private readonly IntPtr _window;
     private readonly Action _showWindow;
+    private readonly Action _uninstall;
     private readonly Action _exit;
     private readonly uint _callbackMessage = WmApp + 17;
     private readonly WindowProcedure _windowProcedure;
@@ -32,21 +35,22 @@ internal sealed class TrayHost : IDisposable
     private readonly IntPtr _icon;
     private bool _added;
 
-    public TrayHost(IntPtr window, Action showWindow, Action exit)
+    public TrayHost(IntPtr window, Action showWindow, Action uninstall, Action exit)
     {
         _window = window;
         _showWindow = showWindow;
+        _uninstall = uninstall;
         _exit = exit;
         var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "WatermarkGuard.ico");
         _icon = LoadImageW(IntPtr.Zero, iconPath, ImageIcon, 32, 32, LoadFromFile);
         if (_icon == IntPtr.Zero)
-            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "Could not load the tray icon.");
+            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), Loc.T("TrayIconLoadFailed"));
         _windowProcedure = WindowProc;
         _originalWindowProcedure = SetWindowLongPtr(_window, GwlpWndProc, Marshal.GetFunctionPointerForDelegate(_windowProcedure));
         if (_originalWindowProcedure == IntPtr.Zero)
         {
             DestroyIcon(_icon);
-            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "Could not register the notification icon callback.");
+            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), Loc.T("TrayCallbackRegisterFailed"));
         }
     }
 
@@ -55,7 +59,7 @@ internal sealed class TrayHost : IDisposable
         var data = CreateData();
         _added = Shell_NotifyIconW(NimAdd, ref data);
         if (!_added)
-            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "Could not add the notification area icon.");
+            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), Loc.T("TrayIconAddFailed"));
     }
 
     private NotifyIconData CreateData() => new()
@@ -66,7 +70,7 @@ internal sealed class TrayHost : IDisposable
         Flags = NifMessage | NifIcon | NifTip,
         CallbackMessage = _callbackMessage,
         Icon = _icon,
-        Tip = "Watermark Guard",
+        Tip = Loc.T("AppName"),
         Info = string.Empty,
         InfoTitle = string.Empty
     };
@@ -89,12 +93,15 @@ internal sealed class TrayHost : IDisposable
         if (menu == IntPtr.Zero) return;
         try
         {
-            AppendMenuW(menu, MfString, IdOpen, "Open Watermark Guard");
-            AppendMenuW(menu, MfString, IdExit, "Exit");
+            AppendMenuW(menu, MfString, IdOpen, Loc.T("TrayOpen"));
+            AppendMenuW(menu, MfString, IdUninstall, Loc.T("TrayUninstall"));
+            AppendMenuW(menu, MfSeparator, 0, null);
+            AppendMenuW(menu, MfString, IdExit, Loc.T("TrayExit"));
             GetCursorPos(out var point);
             SetForegroundWindow(_window);
             var command = TrackPopupMenu(menu, TpmRightButton | TpmReturnCommand, point.X, point.Y, 0, _window, IntPtr.Zero);
             if (command == IdOpen) _showWindow();
+            else if (command == IdUninstall) _uninstall();
             else if (command == IdExit) _exit();
             PostMessageW(_window, 0, IntPtr.Zero, IntPtr.Zero);
         }
@@ -144,7 +151,7 @@ internal sealed class TrayHost : IDisposable
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern IntPtr LoadImageW(IntPtr instance, string name, uint type, int width, int height, uint loadFlags);
     [DllImport("user32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool DestroyIcon(IntPtr icon);
     [DllImport("user32.dll")] private static extern IntPtr CreatePopupMenu();
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool AppendMenuW(IntPtr menu, uint flags, uint item, string text);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool AppendMenuW(IntPtr menu, uint flags, uint item, string? text);
     [DllImport("user32.dll")] private static extern uint TrackPopupMenu(IntPtr menu, uint flags, int x, int y, int reserved, IntPtr hwnd, IntPtr rect);
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool DestroyMenu(IntPtr menu);
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool GetCursorPos(out Point point);

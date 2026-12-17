@@ -8,16 +8,16 @@ internal static class WatermarkPatcher
 {
     private static readonly object SymbolLock = new();
 
-    public static string Apply(int processId)
+    public static StatusReport Apply(int processId)
     {
         if (RuntimeInformation.ProcessArchitecture is not (Architecture.X64 or Architecture.Arm64))
-            return $"This build supports x64 and ARM64 only (current architecture: {RuntimeInformation.ProcessArchitecture}).";
+            return StatusReport.UnsupportedArchitecture(RuntimeInformation.ProcessArchitecture.ToString());
 
         using var target = Process.GetProcessById(processId);
-        if (target.HasExited) return "Explorer exited before the change could be applied.";
+        if (target.HasExited) return StatusReport.ExplorerExited;
         var shell32 = target.Modules.Cast<ProcessModule>()
             .FirstOrDefault(m => string.Equals(m.ModuleName, "shell32.dll", StringComparison.OrdinalIgnoreCase));
-        if (shell32 is null) return "Could not find shell32.dll in the Explorer process.";
+        if (shell32 is null) return StatusReport.Shell32Missing;
 
         var (rva, resolution) = ResolveWatermarkRva();
         var address = new IntPtr(checked(shell32.BaseAddress.ToInt64() + (long)rva));
@@ -27,32 +27,33 @@ internal static class WatermarkPatcher
 
         var handle = Native.OpenProcess(Native.PROCESS_QUERY_INFORMATION | Native.PROCESS_VM_OPERATION |
                                         Native.PROCESS_VM_READ | Native.PROCESS_VM_WRITE, false, processId);
-        if (handle == IntPtr.Zero) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "Could not open Explorer for this user session.");
+        if (handle == IntPtr.Zero) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), Loc.T("PatcherOpenExplorerFailed"));
         try
         {
             var original = new byte[patch.Length];
             if (!Native.ReadProcessMemory(handle, address, original, (nuint)original.Length, out var read) || read != (nuint)original.Length)
-                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "Could not read the watermark routine.");
+                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), Loc.T("PatcherReadRoutineFailed"));
             if (original.SequenceEqual(patch))
             {
                 var refreshed = Native.RefreshDesktop();
-                var refreshStatus = refreshed ? "desktop refresh requested" : "desktop refresh could not be requested";
-                return $"The watermark routine is already disabled at RVA 0x{rva:X} for Explorer PID {processId} ({resolution}); {refreshStatus}.";
+                var refreshStatus = Loc.T(refreshed ? "RefreshRequestedClause" : "RefreshUnavailableClause");
+                return StatusReport.AlreadyDisabled(processId,
+                    Loc.F("PatcherAlreadyDisabled", rva, processId, resolution, refreshStatus));
             }
-            if (original.All(b => b == 0x00 || b == 0xCC)) return "The symbol resolved to an unexpected code region. No memory was changed.";
+            if (original.All(b => b == 0x00 || b == 0xCC)) return StatusReport.UnexpectedCodeRegion;
 
             if (!Native.VirtualProtectEx(handle, address, (nuint)patch.Length, Native.PAGE_EXECUTE_READWRITE, out var oldProtect))
-                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "Could not change the routine's memory protection.");
+                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), Loc.T("PatcherProtectFailed"));
             try
             {
                 if (!Native.WriteProcessMemory(handle, address, patch, (nuint)patch.Length, out var written) || written != (nuint)patch.Length)
-                    throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "Could not write the return instruction.");
+                    throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), Loc.T("PatcherWriteFailed"));
                 Native.FlushInstructionCache(handle, address, (nuint)patch.Length);
             }
             finally { Native.VirtualProtectEx(handle, address, (nuint)patch.Length, oldProtect, out _); }
             var desktopRefreshed = Native.RefreshDesktop();
-            var desktopStatus = desktopRefreshed ? "Desktop refresh requested." : "Desktop refresh could not be requested.";
-            return $"Applied to Explorer (PID {processId}) using {resolution}. The change lasts until this Explorer process exits. {desktopStatus}";
+            var desktopStatus = Loc.T(desktopRefreshed ? "RefreshRequestedSentence" : "RefreshUnavailableSentence");
+            return StatusReport.Applied(processId, Loc.F("PatcherApplied", processId, resolution, desktopStatus));
         }
         finally { Native.CloseHandle(handle); }
     }
@@ -68,7 +69,7 @@ internal static class WatermarkPatcher
             var resolved = WatermarkNeighborResolver.TryResolve(image, bytes,
                 RuntimeInformation.ProcessArchitecture, out var diagnostic);
             if (resolved is { } match) return (match.Rva, match.Resolution);
-            throw new InvalidOperationException($"No change was made. {diagnostic}");
+            throw new InvalidOperationException(Loc.F("PatcherNoChangeMade", diagnostic));
         }
     }
 

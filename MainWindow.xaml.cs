@@ -1,42 +1,60 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Windowing;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
-using Microsoft.Win32;
 using Windows.Storage;
 
 namespace WatermarkGuard;
 
 public sealed partial class MainWindow : Window
 {
-    private const string SvsvcRegistryPath = @"SYSTEM\CurrentControlSet\Services\svsvc";
-    private const string SvsvcUserSettingsPath = @"Software\WatermarkGuard";
-    private const string SvsvcOriginalStartSetting = "SvsvcOriginalStart";
     private readonly ExplorerMonitor _monitor = new();
     private readonly TrayHost _tray;
+    private readonly string? _version;
+    private StatusReport _lastStatus = StatusReport.Starting;
+    private SvsvcStatus _svsvcStatus = new(SvsvcStatusKind.Current, 0, false, string.Empty);
     private bool _loading;
     private bool _allowClose;
+
+    private enum SvsvcStatusKind
+    {
+        Current,
+        Disabled,
+        Restored,
+        NoSavedValue,
+        ReadFailed,
+        ChangeFailed,
+        RestoreFailed
+    }
+
+    private readonly record struct SvsvcStatus(SvsvcStatusKind Kind, int Value = 0, bool HasSaved = false, string Detail = "");
 
     public MainWindow()
     {
         InitializeComponent();
         _ = LoadHeaderIconAsync();
-        VersionText.Text = $"Version {typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "unknown"}";
+        _version = typeof(MainWindow).Assembly.GetName().Version?.ToString(3);
         var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "WatermarkGuard.ico");
         AppWindow.SetIcon(iconPath);
-        AppWindow.Resize(new Windows.Graphics.SizeInt32(640, 620));
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
-        _tray = new TrayHost(hwnd, ShowWindow, () => DispatcherQueue.TryEnqueue(() => { _allowClose = true; Close(); }));
+        var dpiScale = GetDpiForWindow(hwnd) / 96.0;
+        AppWindow.Resize(new Windows.Graphics.SizeInt32(
+            (int)Math.Round(640 * dpiScale),
+            (int)Math.Round(660 * dpiScale)));
+        _tray = new TrayHost(hwnd, ShowWindow,
+            () => DispatcherQueue.TryEnqueue(UninstallFromTray),
+            () => DispatcherQueue.TryEnqueue(() => { _allowClose = true; Close(); }));
         _tray.Show();
         _loading = true;
         PersistenceSwitch.IsOn = StartupRegistration.IsEnabled;
         StartMinimizedSwitch.IsOn = StartupRegistration.IsStartMinimized;
-        _loading = false;
         UpdateSvsvcStatus();
-        SystemText.Text = $"Windows {Environment.OSVersion.Version} | {RuntimeInformation.ProcessArchitecture} | {(IsAdministrator() ? "Administrator" : "Standard user")}";
+        ApplyLanguage();
+        _loading = false;
         _monitor.StatusChanged += Monitor_StatusChanged;
         _monitor.Start();
         Closed += (_, _) => { _monitor.Dispose(); _tray.Dispose(); };
@@ -62,7 +80,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            SetStatus($"Could not load app icon: {ex.Message}");
+            SetStatus(StatusReport.Custom(Loc.F("StatusIconLoadFailed", ex.Message)));
         }
     }
 
@@ -72,45 +90,75 @@ public sealed partial class MainWindow : Window
         return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
     }
 
-    private void Monitor_StatusChanged(object? sender, string message) =>
-        DispatcherQueue.TryEnqueue(() => SetStatus(message));
+    private void ApplyLanguage()
+    {
+        Title = Loc.T("AppName");
+        AutomationProperties.SetName(HeaderIcon, Loc.T("HeaderIconName"));
+        HeaderTitleText.Text = Loc.T("AppName");
+        SubtitleText.Text = Loc.T("Subtitle");
+        StatusCardTitleText.Text = Loc.T("CurrentStatus");
+        ApplyButton.Content = Loc.T("ApplyNow");
+        SettingsButton.Content = Loc.T("OpenInsiderSettings");
+        ActivationSettingsButton.Content = Loc.T("OpenActivationSettings");
+        PersistenceSwitch.Header = Loc.T("KeepActiveHeader");
+        PersistenceSwitch.OnContent = Loc.T("ToggleOn");
+        PersistenceSwitch.OffContent = Loc.T("ToggleOff");
+        StartMinimizedSwitch.Header = Loc.T("StartMinimizedHeader");
+        StartMinimizedSwitch.OnContent = Loc.T("ToggleOn");
+        StartMinimizedSwitch.OffContent = Loc.T("ToggleOff");
+        BetaCardTitleText.Text = Loc.T("BetaCardTitle");
+        BetaCardDescriptionText.Text = Loc.T("BetaCardDescription");
+        DisableActivationWatermarkButton.Content = Loc.T("SetSvsvcDisabled");
+        RestoreSvsvcButton.Content = Loc.T("RestorePreviousSetting");
+        CaveatInfoBar.Title = Loc.T("CaveatTitle");
+        CaveatInfoBar.Message = Loc.T("CaveatMessage");
+        FooterNoteText.Text = Loc.T("FooterNote");
+        VersionText.Text = Loc.F("Version", _version ?? Loc.T("VersionUnknown"));
+        CreatedByText.Text = Loc.T("CreatedBy");
+        InspiredByLink.Content = Loc.T("InspiredBy");
+        LanguageLabelText.Text = Loc.T("LanguageLabel");
+        LanguageSystemItem.Content = Loc.T("LanguageSystem");
+        LanguageEnglishItem.Content = Loc.T("LanguageEnglish");
+        LanguageChineseItem.Content = Loc.T("LanguageChinese");
+        LanguageComboBox.SelectedIndex = (int)Loc.Preference;
+        SystemText.Text = Loc.F("SystemInfo", Environment.OSVersion.Version,
+            RuntimeInformation.ProcessArchitecture,
+            Loc.T(IsAdministrator() ? "RoleAdministrator" : "RoleStandardUser"));
+        RenderStatus();
+        RenderSvsvcStatus();
+    }
+
+    private void LanguageComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || LanguageComboBox.SelectedIndex < 0) return;
+        var preference = (AppLanguage)LanguageComboBox.SelectedIndex;
+        if (preference == Loc.Preference) return;
+        Loc.SetPreference(preference);
+        ApplyLanguage();
+    }
+
+    private void Monitor_StatusChanged(object? sender, StatusReport report) =>
+        DispatcherQueue.TryEnqueue(() => SetStatus(report));
 
     private async void ApplyButton_Click(object sender, RoutedEventArgs e)
     {
         ApplyButton.IsEnabled = false;
-        SetStatus("Looking for the watermark routine…");
+        SetStatus(StatusReport.LookingForRoutine);
         var result = await _monitor.ApplyNowAsync();
         SetStatus(result);
         ApplyButton.IsEnabled = true;
     }
 
-    private void SetStatus(string message)
+    private void SetStatus(StatusReport report)
     {
-        var summary = message;
-        var detail = string.Empty;
+        _lastStatus = report;
+        RenderStatus();
+    }
 
-        if (message.StartsWith("Apply failed:", StringComparison.OrdinalIgnoreCase))
-        {
-            summary = "Couldn't locate the watermark routine. No changes were made.";
-            detail = message["Apply failed:".Length..].Trim();
-        }
-        else if (message.StartsWith("Applied to Explorer", StringComparison.OrdinalIgnoreCase))
-        {
-            summary = "The watermark routine was disabled for this Explorer session.";
-            detail = message;
-        }
-        else if (message.Contains("already disabled", StringComparison.OrdinalIgnoreCase))
-        {
-            summary = "The watermark routine is already disabled for this Explorer session.";
-            detail = message;
-        }
-        else if (message.StartsWith("Monitor error:", StringComparison.OrdinalIgnoreCase))
-        {
-            summary = "Automatic reapplication encountered an error.";
-            detail = message["Monitor error:".Length..].Trim();
-        }
-
-        StatusText.Text = summary;
+    private void RenderStatus()
+    {
+        StatusText.Text = _lastStatus.GetSummary();
+        var detail = _lastStatus.GetDetail();
         StatusDetailText.Text = detail;
         StatusDetailText.Visibility = string.IsNullOrWhiteSpace(detail) ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -129,7 +177,7 @@ public sealed partial class MainWindow : Window
             _loading = true;
             PersistenceSwitch.IsOn = StartupRegistration.IsEnabled;
             _loading = false;
-            SetStatus($"Could not update sign-in setting: {ex.Message}");
+            SetStatus(StatusReport.Custom(Loc.F("StatusSignInSettingFailed", ex.Message)));
         }
     }
 
@@ -145,7 +193,7 @@ public sealed partial class MainWindow : Window
             _loading = true;
             StartMinimizedSwitch.IsOn = StartupRegistration.IsStartMinimized;
             _loading = false;
-            SetStatus($"Could not update start-minimized setting: {ex.Message}");
+            SetStatus(StatusReport.Custom(Loc.F("StatusStartMinimizedSettingFailed", ex.Message)));
         }
     }
 
@@ -160,113 +208,113 @@ public sealed partial class MainWindow : Window
         var confirmation = new ContentDialog
         {
             XamlRoot = Content.XamlRoot,
-            Title = "Enable beta watermark workaround?",
-            Content = "This sets the svsvc service startup value to Disabled. svsvc is the Spot Verifier service, and disabling it may affect Windows system protection or restore tasks. Watermark Guard does not activate Windows or unlock paid features. Continue only if you understand and accept the risk.",
-            PrimaryButtonText = "Disable service",
-            CloseButtonText = "Cancel",
+            Title = Loc.T("BetaDialogTitle"),
+            Content = Loc.T("BetaDialogContent"),
+            PrimaryButtonText = Loc.T("BetaDialogPrimary"),
+            CloseButtonText = Loc.T("BetaDialogCancel"),
             DefaultButton = ContentDialogButton.Close
         };
         if (await confirmation.ShowAsync() != ContentDialogResult.Primary) return;
 
         try
         {
-            if (!HasSavedSvsvcStartValue())
-                SaveSvsvcStartValue(ReadSvsvcStartValue());
+            if (!SvsvcSettings.HasSavedStartValue())
+                SvsvcSettings.SaveStartValue(SvsvcSettings.ReadStartValue());
 
-            await SetSvsvcStartValueElevatedAsync(4);
-            SvsvcStatusText.Text = "svsvc startup is set to Disabled. Restart Windows for the change to take effect.";
+            await SvsvcSettings.SetStartValueElevatedAsync(4);
+            _svsvcStatus = new SvsvcStatus(SvsvcStatusKind.Disabled);
+            RenderSvsvcStatus();
             UpdateRestoreButton();
         }
         catch (Exception ex)
         {
-            SvsvcStatusText.Text = $"Could not change the svsvc setting: {ex.Message}";
+            _svsvcStatus = new SvsvcStatus(SvsvcStatusKind.ChangeFailed, Detail: ex.Message);
+            RenderSvsvcStatus();
         }
     }
 
     private async void RestoreSvsvcButton_Click(object sender, RoutedEventArgs e)
     {
-        var originalStart = ReadSavedSvsvcStartValue();
+        var originalStart = SvsvcSettings.ReadSavedStartValue();
         if (originalStart is null)
         {
-            SvsvcStatusText.Text = "There is no saved svsvc startup value to restore.";
+            _svsvcStatus = new SvsvcStatus(SvsvcStatusKind.NoSavedValue);
+            RenderSvsvcStatus();
             return;
         }
 
         try
         {
-            await SetSvsvcStartValueElevatedAsync(originalStart.Value);
-            ClearSavedSvsvcStartValue();
-            SvsvcStatusText.Text = $"Restored the saved svsvc startup value ({originalStart.Value}). Restart Windows for the change to take effect.";
+            await SvsvcSettings.SetStartValueElevatedAsync(originalStart.Value);
+            SvsvcSettings.ClearSavedStartValue();
+            _svsvcStatus = new SvsvcStatus(SvsvcStatusKind.Restored, originalStart.Value);
+            RenderSvsvcStatus();
             UpdateRestoreButton();
         }
         catch (Exception ex)
         {
-            SvsvcStatusText.Text = $"Could not restore the svsvc setting: {ex.Message}";
+            _svsvcStatus = new SvsvcStatus(SvsvcStatusKind.RestoreFailed, Detail: ex.Message);
+            RenderSvsvcStatus();
         }
-    }
-
-    private static int ReadSvsvcStartValue()
-    {
-        using var key = Registry.LocalMachine.OpenSubKey(SvsvcRegistryPath, writable: false)
-            ?? throw new InvalidOperationException("The svsvc service registry key was not found.");
-        return (int)(key.GetValue("Start") ?? throw new InvalidOperationException("The svsvc Start value was not found."));
-    }
-
-    private static bool HasSavedSvsvcStartValue() => ReadSavedSvsvcStartValue() is not null;
-
-    private static int? ReadSavedSvsvcStartValue()
-    {
-        using var key = Registry.CurrentUser.OpenSubKey(SvsvcUserSettingsPath, writable: false);
-        var value = key?.GetValue(SvsvcOriginalStartSetting);
-        return value is int startValue ? startValue : null;
-    }
-
-    private static void SaveSvsvcStartValue(int value)
-    {
-        using var key = Registry.CurrentUser.CreateSubKey(SvsvcUserSettingsPath, writable: true)
-            ?? throw new InvalidOperationException("Could not open Watermark Guard's per-user settings key.");
-        key.SetValue(SvsvcOriginalStartSetting, value, RegistryValueKind.DWord);
-    }
-
-    private static void ClearSavedSvsvcStartValue()
-    {
-        using var key = Registry.CurrentUser.OpenSubKey(SvsvcUserSettingsPath, writable: true);
-        key?.DeleteValue(SvsvcOriginalStartSetting, throwOnMissingValue: false);
-    }
-
-    private static async Task SetSvsvcStartValueElevatedAsync(int value)
-    {
-        var startInfo = new ProcessStartInfo("reg.exe")
-        {
-            UseShellExecute = true,
-            Verb = "runas",
-            Arguments = $"add HKLM\\{SvsvcRegistryPath} /v Start /t REG_DWORD /d {value} /f",
-            WindowStyle = ProcessWindowStyle.Hidden
-        };
-        using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("Could not start the elevated registry command.");
-        await process.WaitForExitAsync();
-        if (process.ExitCode != 0)
-            throw new InvalidOperationException($"The elevated registry command failed with exit code {process.ExitCode}.");
     }
 
     private void UpdateSvsvcStatus()
     {
         try
         {
-            SvsvcStatusText.Text = $"Current svsvc Start value: {ReadSvsvcStartValue()}. The saved restore value is {(HasSavedSvsvcStartValue() ? "available" : "not set")}.";
+            _svsvcStatus = new SvsvcStatus(SvsvcStatusKind.Current, SvsvcSettings.ReadStartValue(), SvsvcSettings.HasSavedStartValue());
         }
         catch (Exception ex)
         {
-            SvsvcStatusText.Text = $"Could not read the svsvc setting: {ex.Message}";
+            _svsvcStatus = new SvsvcStatus(SvsvcStatusKind.ReadFailed, Detail: ex.Message);
         }
+        RenderSvsvcStatus();
         UpdateRestoreButton();
     }
 
+    private void RenderSvsvcStatus()
+    {
+        SvsvcStatusText.Text = _svsvcStatus.Kind switch
+        {
+            SvsvcStatusKind.Current => Loc.F("SvsvcCurrent", _svsvcStatus.Value,
+                Loc.T(_svsvcStatus.HasSaved ? "SvsvcSavedAvailable" : "SvsvcSavedNotSet")),
+            SvsvcStatusKind.Disabled => Loc.T("SvsvcDisabled"),
+            SvsvcStatusKind.Restored => Loc.F("SvsvcRestored", _svsvcStatus.Value),
+            SvsvcStatusKind.NoSavedValue => Loc.T("SvsvcNoSavedValue"),
+            SvsvcStatusKind.ReadFailed => Loc.F("SvsvcReadFailed", _svsvcStatus.Detail),
+            SvsvcStatusKind.ChangeFailed => Loc.F("SvsvcChangeFailed", _svsvcStatus.Detail),
+            SvsvcStatusKind.RestoreFailed => Loc.F("SvsvcRestoreFailed", _svsvcStatus.Detail),
+            _ => string.Empty
+        };
+    }
+
     private void UpdateRestoreButton() =>
-        RestoreSvsvcButton.IsEnabled = HasSavedSvsvcStartValue();
+        RestoreSvsvcButton.IsEnabled = SvsvcSettings.HasSavedStartValue();
+
+    private async void UninstallFromTray()
+    {
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        if (!Uninstaller.Confirm(hwnd)) return;
+
+        var wasWatching = _monitor.IsRunning;
+        _monitor.Stop();
+        try
+        {
+            await Uninstaller.ExecuteAsync(restartExplorer: true);
+            Environment.Exit(0);
+        }
+        catch (Exception ex)
+        {
+            Uninstaller.ShowError(hwnd, ex);
+            if (wasWatching) _monitor.Start();
+        }
+    }
 
     private void ShowWindow()
     {
         DispatcherQueue.TryEnqueue(() => Activate());
     }
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr hwnd);
 }

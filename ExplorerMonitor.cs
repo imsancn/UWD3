@@ -11,7 +11,9 @@ internal sealed class ExplorerMonitor : IDisposable
     private bool _needsRetry;
     private readonly SemaphoreSlim _applyLock = new(1, 1);
 
-    public event EventHandler<string>? StatusChanged;
+    public event EventHandler<StatusReport>? StatusChanged;
+
+    public bool IsRunning => _cancellation is { IsCancellationRequested: false };
 
     public void Start()
     {
@@ -28,28 +30,28 @@ internal sealed class ExplorerMonitor : IDisposable
         _cancellation?.Cancel();
         _cancellation?.Dispose();
         _cancellation = null;
-        StatusChanged?.Invoke(this, "Automatic reapplication is paused. Use Apply now to patch the current Explorer session.");
+        StatusChanged?.Invoke(this, StatusReport.Paused);
     }
 
-    public async Task<string> ApplyNowAsync()
+    public async Task<StatusReport> ApplyNowAsync()
     {
         await _applyLock.WaitAsync();
         try
         {
             var explorerPid = FindExplorerPid();
-            if (explorerPid is null) return "Explorer is not running yet. Start or restart File Explorer, then try again.";
+            if (explorerPid is null) return StatusReport.ExplorerNotRunning;
             return await Task.Run(() => WatermarkPatcher.Apply(explorerPid.Value));
         }
         catch (Exception ex)
         {
-            return $"Apply failed: {ex.Message}";
+            return StatusReport.ApplyFailed(ex.Message);
         }
         finally { _applyLock.Release(); }
     }
 
     private async Task MonitorAsync(CancellationToken token)
     {
-        StatusChanged?.Invoke(this, "Watching for the Explorer desktop process…");
+        StatusChanged?.Invoke(this, StatusReport.Watching);
         while (!token.IsCancellationRequested)
         {
             try
@@ -58,16 +60,16 @@ internal sealed class ExplorerMonitor : IDisposable
                 if (explorerPid is not null && (explorerPid.Value != _lastExplorerPid || (_needsRetry && DateTime.UtcNow >= _retryAfterUtc)))
                 {
                     _lastExplorerPid = explorerPid.Value;
-                    StatusChanged?.Invoke(this, $"Explorer restarted (PID {explorerPid.Value}); applying the change…");
+                    StatusChanged?.Invoke(this, StatusReport.ExplorerRestarted(explorerPid.Value));
                     var result = await ApplyNowAsync();
                     StatusChanged?.Invoke(this, result);
-                    _needsRetry = !(result.StartsWith("Applied", StringComparison.OrdinalIgnoreCase) || result.Contains("already disabled", StringComparison.OrdinalIgnoreCase));
+                    _needsRetry = result.Kind is not (StatusKind.Applied or StatusKind.AlreadyDisabled);
                     _retryAfterUtc = DateTime.UtcNow.AddSeconds(30);
                 }
             }
             catch (Exception ex)
             {
-                StatusChanged?.Invoke(this, $"Monitor error: {ex.Message}");
+                StatusChanged?.Invoke(this, StatusReport.MonitorError(ex.Message));
             }
             try { await Task.Delay(TimeSpan.FromSeconds(2), token); }
             catch (OperationCanceledException) { break; }

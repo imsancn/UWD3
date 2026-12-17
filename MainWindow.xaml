@@ -14,14 +14,14 @@
                     <Image x:Name="HeaderIcon" Width="42" Height="42" Stretch="Uniform" VerticalAlignment="Center"
                            AutomationProperties.Name="Watermark Guard icon" />
                     <StackPanel Spacing="4" VerticalAlignment="Center">
-                        <TextBlock Text="Watermark Guard" Style="{StaticResource TitleTextBlockStyle}" />
-                        <TextBlock Text="Reapply the desktop watermark change when Explorer restarts." Opacity="0.72" TextWrapping="Wrap" />
+                        <TextBlock x:Name="HeaderTitleText" Text="Watermark Guard" Style="{StaticResource TitleTextBlockStyle}" />
+                        <TextBlock x:Name="SubtitleText" Text="Reapply the desktop watermark change when Explorer restarts." Opacity="0.72" TextWrapping="Wrap" />
                     </StackPanel>
                 </StackPanel>
 
                 <Border Padding="16" CornerRadius="8" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
                     <StackPanel Spacing="8">
-                        <TextBlock Text="Current status" FontWeight="SemiBold" />
+                        <TextBlock x:Name="StatusCardTitleText" Text="Current status" FontWeight="SemiBold" />
                         <TextBlock x:Name="StatusText" Text="Starting…" TextWrapping="Wrap" />
                         <TextBlock x:Name="StatusDetailText" Visibility="Collapsed" Opacity="0.7"
                                    FontSize="12" TextWrapping="Wrap" />
@@ -31,8 +31,8 @@
 
                 <StackPanel Orientation="Horizontal" Spacing="12">
                     <Button x:Name="ApplyButton" Content="Apply now" Click="ApplyButton_Click" />
-                    <Button Content="Open Insider settings" Click="SettingsButton_Click" />
-                    <Button Content="Open Activation settings" Click="ActivationSettingsButton_Click" />
+                    <Button x:Name="SettingsButton" Content="Open Insider settings" Click="SettingsButton_Click" />
+                    <Button x:Name="ActivationSettingsButton" Content="Open Activation settings" Click="ActivationSettingsButton_Click" />
                 </StackPanel>
 
                 <ToggleSwitch x:Name="PersistenceSwitch" Header="Keep active across Explorer and Windows restarts"
@@ -42,8 +42,8 @@
 
                 <Border Padding="16" CornerRadius="8" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
                     <StackPanel Spacing="10">
-                        <TextBlock Text="Windows activation watermark · Beta" FontWeight="SemiBold" />
-                        <TextBlock Text="This beta changes the Spot Verifier (svsvc) service startup setting, which may affect Windows system protection or restore tasks. It does not activate Windows or unlock paid features. A Windows update may reset the setting. Test at your own risk." TextWrapping="Wrap" />
+                        <TextBlock x:Name="BetaCardTitleText" Text="Windows activation watermark · Beta" FontWeight="SemiBold" />
+                        <TextBlock x:Name="BetaCardDescriptionText" Text="This beta changes the Spot Verifier (svsvc) service startup setting, which may affect Windows system protection or restore tasks. It does not activate Windows or unlock paid features. A Windows update may reset the setting. Test at your own risk." TextWrapping="Wrap" />
                         <StackPanel Orientation="Horizontal" Spacing="10">
                             <Button x:Name="DisableActivationWatermarkButton" Content="Set svsvc to Disabled (beta)" Click="DisableActivationWatermarkButton_Click" />
                             <Button x:Name="RestoreSvsvcButton" Content="Restore previous setting" Click="RestoreSvsvcButton_Click" />
@@ -52,22 +52,30 @@
                     </StackPanel>
                 </Border>
 
-                <InfoBar IsOpen="True" Severity="Warning" IsClosable="False"
+                <InfoBar x:Name="CaveatInfoBar" IsOpen="True" Severity="Warning" IsClosable="False"
                          Title="Preview build caveat"
                          Message="The Insider watermark change patches Explorer's live process memory. The optional activation watermark beta changes the svsvc registry setting. Neither activates Windows or unlocks paid features." />
 
-                <TextBlock Text="Watermark Guard checks shell32's matching PDB first, then a validated nearby Insider PDB if needed. Keep the tray app running to reapply the change after Explorer restarts." TextWrapping="Wrap" Opacity="0.7" />
+                <TextBlock x:Name="FooterNoteText" Text="Watermark Guard checks shell32's matching PDB first, then a validated nearby Insider PDB if needed. Keep the tray app running to reapply the change after Explorer restarts." TextWrapping="Wrap" Opacity="0.7" />
             </StackPanel>
         </ScrollViewer>
         <StackPanel Grid.Row="1" HorizontalAlignment="Center" Spacing="0" Padding="12,6,12,10">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="8" Margin="0,0,0,4">
+                <TextBlock x:Name="LanguageLabelText" Text="Language" VerticalAlignment="Center" Opacity="0.7" FontSize="12" />
+                <ComboBox x:Name="LanguageComboBox" MinWidth="132" SelectionChanged="LanguageComboBox_SelectionChanged">
+                    <ComboBoxItem x:Name="LanguageSystemItem" />
+                    <ComboBoxItem x:Name="LanguageEnglishItem" Content="English" />
+                    <ComboBoxItem x:Name="LanguageChineseItem" Content="简体中文" />
+                </ComboBox>
+            </StackPanel>
             <TextBlock x:Name="VersionText" HorizontalAlignment="Center" Opacity="0.65" FontSize="12" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="4">
-                <TextBlock Text="Created by" VerticalAlignment="Center" Opacity="0.7" />
+                <TextBlock x:Name="CreatedByText" Text="Created by" VerticalAlignment="Center" Opacity="0.7" />
                 <HyperlinkButton Content="@XZDDev" NavigateUri="https://github.com/XZDDev" Padding="0" />
                 <TextBlock Text="·" VerticalAlignment="Center" Opacity="0.7" />
                 <HyperlinkButton Content="xzddev.uk" NavigateUri="https://xzddev.uk" Padding="0" />
             </StackPanel>
-            <HyperlinkButton Content="Inspired by UWD2 by @machineonamission"
+            <HyperlinkButton x:Name="InspiredByLink" Content="Inspired by UWD2 by @machineonamission"
                              NavigateUri="https://github.com/machineonamission/uwd2"
                              HorizontalAlignment="Center" Padding="0" />
         </StackPanel>

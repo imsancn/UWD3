@@ -41,7 +41,7 @@ internal static class StartupRegistration
         if (enabled)
         {
             var path = Environment.ProcessPath ?? Process.GetCurrentProcess().MainModule?.FileName
-                ?? throw new InvalidOperationException("Could not locate the application executable.");
+                ?? throw new InvalidOperationException(Loc.T("StartupExecutableNotFound"));
             var backgroundArgument = IsStartMinimized ? " --background" : string.Empty;
             key.SetValue(ValueName, $"\"{path}\"{backgroundArgument}");
         }

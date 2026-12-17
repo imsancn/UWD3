@@ -35,7 +35,7 @@ internal static class WatermarkNeighborResolver
     public static (uint Rva, string Resolution)? TryResolve(string imagePath, byte[] currentImage,
         Architecture architecture, out string diagnostic)
     {
-        diagnostic = "No compatible PDB resolution was found.";
+        diagnostic = Loc.T("ResolverNoResolution");
         var machine = architecture switch
         {
             Architecture.X64 => (ushort)0x8664,
@@ -44,14 +44,14 @@ internal static class WatermarkNeighborResolver
         };
         if (machine == 0)
         {
-            diagnostic = $"Unsupported process architecture: {architecture}.";
+            diagnostic = Loc.F("ResolverUnsupportedArchitecture", architecture);
             return null;
         }
 
         var current = ParseImage(currentImage);
         if (current.Machine != machine)
         {
-            diagnostic = $"The installed shell32 architecture (0x{current.Machine:X4}) does not match this app (0x{machine:X4}).";
+            diagnostic = Loc.F("ResolverArchitectureMismatch", current.Machine, machine);
             return null;
         }
 
@@ -61,7 +61,7 @@ internal static class WatermarkNeighborResolver
         var cache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "WatermarkGuard", "Symbols", "references");
         Directory.CreateDirectory(cache);
-        var exactPdbIssue = "The installed shell32.dll has no usable PDB identity.";
+        var exactPdbIssue = Loc.T("ResolverNoUsablePdbIdentity");
         try
         {
             var identity = ReadPdbIdentity(currentImage, current);
@@ -75,26 +75,26 @@ internal static class WatermarkNeighborResolver
                     exactFunction.Rva == exactSymbol.Rva)
                 {
                     diagnostic = string.Empty;
-                    return (exactFunction.Rva, $"matching Microsoft PDB public function (size 0x{exactFunction.Size:X})");
+                    return (exactFunction.Rva, Loc.F("ResolverMatchedExact", exactFunction.Size));
                 }
                 exactPdbIssue = symbol is null
-                    ? "The installed shell32 PDB did not expose the watermark public function."
-                    : $"The PDB symbol at RVA 0x{symbol.Value.Rva:X} was not a function entry in the installed shell32.dll.";
+                    ? Loc.T("ResolverExactPdbMissingSymbol")
+                    : Loc.F("ResolverExactPdbSymbolNotFunction", symbol.Value.Rva);
             }
             else
-                exactPdbIssue = "The installed shell32.dll has no CodeView PDB identity.";
+                exactPdbIssue = Loc.T("ResolverNoCodeViewIdentity");
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or
                                        InvalidOperationException or ArgumentException or
                                        System.ComponentModel.Win32Exception)
         {
-            exactPdbIssue = $"The installed PDB lookup failed ({ex.GetType().Name}: {ex.Message}).";
+            exactPdbIssue = Loc.F("ResolverExactPdbLookupFailed", ex.GetType().Name, ex.Message);
         }
 
         var version = FileVersionInfo.GetVersionInfo(imagePath);
         var currentBuild = checked((uint)version.FileBuildPart);
         var references = GetReferences(currentBuild, machine, current.ImageSize, (ulong)currentImage.Length);
-        var neighborIssue = "No neighboring build passed the byte-anchor and function-size checks.";
+        var neighborIssue = Loc.T("ResolverNoNeighborPassed");
         foreach (var reference in references.Take(12))
         {
             try
@@ -133,18 +133,18 @@ internal static class WatermarkNeighborResolver
                 {
                     diagnostic = string.Empty;
                     return (match.Rva,
-                        $"validated neighboring {label} PDB public function ({match.Votes} byte anchors; function size 0x{match.FunctionSize:X})");
+                        Loc.F("ResolverMatchedNeighbor", label, match.Votes, match.FunctionSize));
                 }
             }
             catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or
                                            JsonException or InvalidOperationException or ArgumentException or
                                            OverflowException or System.ComponentModel.Win32Exception)
             {
-                neighborIssue = $"Neighboring PDB lookup failed ({ex.GetType().Name}: {ex.Message}).";
+                neighborIssue = Loc.F("ResolverNeighborPdbLookupFailed", ex.GetType().Name, ex.Message);
             }
         }
 
-        diagnostic = $"{exactPdbIssue} {neighborIssue}";
+        diagnostic = Loc.F("ResolverDiagnosticJoin", exactPdbIssue, neighborIssue);
         return null;
     }
 
@@ -204,7 +204,7 @@ internal static class WatermarkNeighborResolver
         }
 
         var data = Http.GetByteArrayAsync(url).GetAwaiter().GetResult();
-        if (data.Length <= 4096) throw new InvalidDataException("Reference file is unexpectedly small.");
+        if (data.Length <= 4096) throw new InvalidDataException(Loc.T("ResolverReferenceFileTooSmall"));
         var temp = path + ".tmp";
         File.WriteAllBytes(temp, data);
         File.Move(temp, path, true);
@@ -215,7 +215,7 @@ internal static class WatermarkNeighborResolver
     {
         var process = Native.GetCurrentProcess();
         if (!Native.SymInitialize(process, null, false))
-            throw new InvalidOperationException($"DbgHelp initialization failed ({Marshal.GetLastWin32Error()}).");
+            throw new InvalidOperationException(Loc.F("ResolverDbgHelpInitFailed", Marshal.GetLastWin32Error()));
 
         var baseAddress = unchecked(0x10000000UL + (ulong)Interlocked.Increment(ref _nextSyntheticBase) * 0x10000000UL);
         try
@@ -355,20 +355,20 @@ internal static class WatermarkNeighborResolver
     private static ParsedImage ParseImage(byte[] image)
     {
         if (image.Length < 0x40 || image[0] != (byte)'M' || image[1] != (byte)'Z')
-            throw new InvalidDataException("The shell32 image is not a valid PE file.");
+            throw new InvalidDataException(Loc.T("ResolverInvalidPeFile"));
         var pe = BitConverter.ToInt32(image, 0x3c);
         if (pe < 0 || pe > image.Length - 24 || BitConverter.ToUInt32(image, pe) != 0x00004550)
-            throw new InvalidDataException("The shell32 PE header is invalid.");
+            throw new InvalidDataException(Loc.T("ResolverInvalidPeHeader"));
         var machine = BitConverter.ToUInt16(image, pe + 4);
         var sectionCount = BitConverter.ToUInt16(image, pe + 6);
         var timestamp = BitConverter.ToUInt32(image, pe + 8);
         var optionalSize = BitConverter.ToUInt16(image, pe + 20);
         var optional = pe + 24;
         if (optionalSize < 144 || optional + optionalSize > image.Length || BitConverter.ToUInt16(image, optional) != 0x20b)
-            throw new InvalidDataException("The shell32 image is not a PE32+ image.");
+            throw new InvalidDataException(Loc.T("ResolverNotPe32Plus"));
         var sectionTable = optional + optionalSize;
         if ((long)sectionTable + sectionCount * 40L > image.Length)
-            throw new InvalidDataException("The shell32 section table is invalid.");
+            throw new InvalidDataException(Loc.T("ResolverInvalidSectionTable"));
         var sections = new List<Section>(sectionCount);
         for (var i = 0; i < sectionCount; i++)
         {
