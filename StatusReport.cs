@@ -6,6 +6,10 @@ internal enum StatusKind
     LookingForRoutine,
     Watching,
     Paused,
+    Restoring,
+    Restored,
+    AlreadyRestored,
+    RestoreFailed,
     ExplorerRestarted,
     Applied,
     AlreadyDisabled,
@@ -26,6 +30,7 @@ internal sealed record StatusReport(StatusKind Kind, string Detail = "", int Pro
     public static StatusReport LookingForRoutine => new(StatusKind.LookingForRoutine);
     public static StatusReport Watching => new(StatusKind.Watching);
     public static StatusReport Paused => new(StatusKind.Paused);
+    public static StatusReport Restoring => new(StatusKind.Restoring);
     public static StatusReport ExplorerNotRunning => new(StatusKind.ExplorerNotRunning);
     public static StatusReport ExplorerExited => new(StatusKind.ExplorerExited);
     public static StatusReport Shell32Missing => new(StatusKind.Shell32Missing);
@@ -35,6 +40,9 @@ internal sealed record StatusReport(StatusKind Kind, string Detail = "", int Pro
     public static StatusReport Applied(int processId, string detail) => new(StatusKind.Applied, detail, processId);
     public static StatusReport AlreadyDisabled(int processId, string detail) => new(StatusKind.AlreadyDisabled, detail, processId);
     public static StatusReport ApplyFailed(string detail) => new(StatusKind.ApplyFailed, detail);
+    public static StatusReport Restored(int processId, string detail) => new(StatusKind.Restored, detail, processId);
+    public static StatusReport AlreadyRestored(int processId, string detail) => new(StatusKind.AlreadyRestored, detail, processId);
+    public static StatusReport RestoreFailed(string detail) => new(StatusKind.RestoreFailed, detail);
     public static StatusReport MonitorError(string detail) => new(StatusKind.MonitorError, detail);
     public static StatusReport UnsupportedArchitecture(string architecture) => new(StatusKind.UnsupportedArchitecture, architecture);
     public static StatusReport Custom(string message) => new(StatusKind.Custom, message);
@@ -45,6 +53,10 @@ internal sealed record StatusReport(StatusKind Kind, string Detail = "", int Pro
         StatusKind.LookingForRoutine => Loc.T("StatusLookingForRoutine"),
         StatusKind.Watching => Loc.T("StatusWatching"),
         StatusKind.Paused => Loc.T("StatusPaused"),
+        StatusKind.Restoring => Loc.T("StatusRestoring"),
+        StatusKind.Restored => Loc.T("StatusRestoredSummary"),
+        StatusKind.AlreadyRestored => Loc.T("StatusAlreadyRestoredSummary"),
+        StatusKind.RestoreFailed => Loc.T("StatusRestoreFailedSummary"),
         StatusKind.ExplorerRestarted => Loc.F("StatusExplorerRestarted", ProcessId),
         StatusKind.Applied => Loc.T("StatusAppliedSummary"),
         StatusKind.AlreadyDisabled => Loc.T("StatusAlreadyDisabledSummary"),
@@ -61,7 +73,8 @@ internal sealed record StatusReport(StatusKind Kind, string Detail = "", int Pro
 
     public string GetDetail() => Kind switch
     {
-        StatusKind.Applied or StatusKind.AlreadyDisabled or StatusKind.ApplyFailed or StatusKind.MonitorError => Detail,
+        StatusKind.Applied or StatusKind.AlreadyDisabled or StatusKind.ApplyFailed or StatusKind.MonitorError or
+            StatusKind.Restored or StatusKind.AlreadyRestored or StatusKind.RestoreFailed => Detail,
         _ => string.Empty
     };
 }

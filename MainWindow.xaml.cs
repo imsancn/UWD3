@@ -50,6 +50,7 @@ public sealed partial class MainWindow : Window
             () => DispatcherQueue.TryEnqueue(() => { _allowClose = true; Close(); }));
         _tray.Show();
         _loading = true;
+        ApplySwitch.IsOn = true;
         PersistenceSwitch.IsOn = StartupRegistration.IsEnabled;
         StartMinimizedSwitch.IsOn = StartupRegistration.IsStartMinimized;
         UpdateSvsvcStatus();
@@ -97,9 +98,11 @@ public sealed partial class MainWindow : Window
         HeaderTitleText.Text = Loc.T("AppName");
         SubtitleText.Text = Loc.T("Subtitle");
         StatusCardTitleText.Text = Loc.T("CurrentStatus");
-        ApplyButton.Content = Loc.T("ApplyNow");
         SettingsButton.Content = Loc.T("OpenInsiderSettings");
         ActivationSettingsButton.Content = Loc.T("OpenActivationSettings");
+        ApplySwitch.Header = Loc.T("ApplySwitchHeader");
+        ApplySwitch.OnContent = Loc.T("ToggleOn");
+        ApplySwitch.OffContent = Loc.T("ToggleOff");
         PersistenceSwitch.Header = Loc.T("KeepActiveHeader");
         PersistenceSwitch.OnContent = Loc.T("ToggleOn");
         PersistenceSwitch.OffContent = Loc.T("ToggleOff");
@@ -140,13 +143,40 @@ public sealed partial class MainWindow : Window
     private void Monitor_StatusChanged(object? sender, StatusReport report) =>
         DispatcherQueue.TryEnqueue(() => SetStatus(report));
 
-    private async void ApplyButton_Click(object sender, RoutedEventArgs e)
+    private async void ApplySwitch_Toggled(object sender, RoutedEventArgs e)
     {
-        ApplyButton.IsEnabled = false;
-        SetStatus(StatusReport.LookingForRoutine);
-        var result = await _monitor.ApplyNowAsync();
-        SetStatus(result);
-        ApplyButton.IsEnabled = true;
+        if (_loading) return;
+        if (ApplySwitch.IsOn)
+        {
+            SetStatus(StatusReport.LookingForRoutine);
+            _monitor.Start();
+            return;
+        }
+
+        ApplySwitch.IsEnabled = false;
+        try
+        {
+            _monitor.Stop();
+            SetStatus(StatusReport.Restoring);
+            var result = await _monitor.RestoreAsync();
+            if (result.Kind is StatusKind.Restored or StatusKind.AlreadyRestored or
+                StatusKind.ExplorerNotRunning or StatusKind.ExplorerExited)
+            {
+                SetStatus(result);
+                return;
+            }
+
+            // Restoration failed: keep the actual applied state and resume monitoring.
+            _loading = true;
+            ApplySwitch.IsOn = true;
+            _loading = false;
+            SetStatus(result);
+            _monitor.Start();
+        }
+        finally
+        {
+            ApplySwitch.IsEnabled = true;
+        }
     }
 
     private void SetStatus(StatusReport report)
@@ -169,8 +199,6 @@ public sealed partial class MainWindow : Window
         try
         {
             StartupRegistration.SetEnabled(PersistenceSwitch.IsOn);
-            if (PersistenceSwitch.IsOn) _monitor.Start();
-            else _monitor.Stop();
         }
         catch (Exception ex)
         {

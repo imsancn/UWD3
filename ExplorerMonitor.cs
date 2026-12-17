@@ -49,6 +49,22 @@ internal sealed class ExplorerMonitor : IDisposable
         finally { _applyLock.Release(); }
     }
 
+    public async Task<StatusReport> RestoreAsync()
+    {
+        await _applyLock.WaitAsync();
+        try
+        {
+            var explorerPid = FindExplorerPid();
+            if (explorerPid is null) return StatusReport.ExplorerNotRunning;
+            return await Task.Run(() => WatermarkPatcher.Restore(explorerPid.Value));
+        }
+        catch (Exception ex)
+        {
+            return StatusReport.RestoreFailed(ex.Message);
+        }
+        finally { _applyLock.Release(); }
+    }
+
     private async Task MonitorAsync(CancellationToken token)
     {
         StatusChanged?.Invoke(this, StatusReport.Watching);

@@ -21,9 +21,7 @@ internal static class WatermarkPatcher
 
         var (rva, resolution) = ResolveWatermarkRva();
         var address = new IntPtr(checked(shell32.BaseAddress.ToInt64() + (long)rva));
-        var patch = RuntimeInformation.ProcessArchitecture == Architecture.Arm64
-            ? new byte[] { 0xC0, 0x03, 0x5F, 0xD6 } // ARM64 RET
-            : new byte[] { 0xC3 };                 // x64 RET
+        var patch = CreatePatchBytes();
 
         var handle = Native.OpenProcess(Native.PROCESS_QUERY_INFORMATION | Native.PROCESS_VM_OPERATION |
                                         Native.PROCESS_VM_READ | Native.PROCESS_VM_WRITE, false, processId);
@@ -56,6 +54,95 @@ internal static class WatermarkPatcher
             return StatusReport.Applied(processId, Loc.F("PatcherApplied", processId, resolution, desktopStatus));
         }
         finally { Native.CloseHandle(handle); }
+    }
+
+    public static StatusReport Restore(int processId)
+    {
+        if (RuntimeInformation.ProcessArchitecture is not (Architecture.X64 or Architecture.Arm64))
+            return StatusReport.UnsupportedArchitecture(RuntimeInformation.ProcessArchitecture.ToString());
+
+        using var target = Process.GetProcessById(processId);
+        if (target.HasExited) return StatusReport.ExplorerExited;
+        var shell32 = target.Modules.Cast<ProcessModule>()
+            .FirstOrDefault(m => string.Equals(m.ModuleName, "shell32.dll", StringComparison.OrdinalIgnoreCase));
+        if (shell32 is null) return StatusReport.Shell32Missing;
+
+        var (rva, resolution) = ResolveWatermarkRva();
+        var patch = CreatePatchBytes();
+        var imagePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "System32", "shell32.dll");
+        var image = File.ReadAllBytes(imagePath);
+        var fileOffset = RvaToFileOffset(image, rva, patch.Length);
+        var original = image.AsSpan(fileOffset, patch.Length).ToArray();
+        var address = new IntPtr(checked(shell32.BaseAddress.ToInt64() + (long)rva));
+
+        var handle = Native.OpenProcess(Native.PROCESS_QUERY_INFORMATION | Native.PROCESS_VM_OPERATION |
+                                        Native.PROCESS_VM_READ | Native.PROCESS_VM_WRITE, false, processId);
+        if (handle == IntPtr.Zero) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), Loc.T("PatcherOpenExplorerFailed"));
+        try
+        {
+            var current = new byte[patch.Length];
+            if (!Native.ReadProcessMemory(handle, address, current, (nuint)current.Length, out var read) || read != (nuint)current.Length)
+                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), Loc.T("PatcherReadRoutineFailed"));
+            if (current.SequenceEqual(original))
+            {
+                var refreshed = Native.RefreshDesktop();
+                var refreshStatus = Loc.T(refreshed ? "RefreshRequestedClause" : "RefreshUnavailableClause");
+                return StatusReport.AlreadyRestored(processId,
+                    Loc.F("PatcherAlreadyRestored", rva, processId, resolution, refreshStatus));
+            }
+            if (!current.SequenceEqual(patch))
+                return StatusReport.RestoreFailed(Loc.F("PatcherRestoreUnexpected", processId));
+
+            if (!Native.VirtualProtectEx(handle, address, (nuint)original.Length, Native.PAGE_EXECUTE_READWRITE, out var oldProtect))
+                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), Loc.T("PatcherProtectFailed"));
+            try
+            {
+                if (!Native.WriteProcessMemory(handle, address, original, (nuint)original.Length, out var written) || written != (nuint)original.Length)
+                    throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), Loc.T("PatcherWriteFailed"));
+                Native.FlushInstructionCache(handle, address, (nuint)original.Length);
+            }
+            finally { Native.VirtualProtectEx(handle, address, (nuint)original.Length, oldProtect, out _); }
+
+            var desktopRefreshed = Native.RefreshDesktop();
+            var desktopStatus = Loc.T(desktopRefreshed ? "RefreshRequestedSentence" : "RefreshUnavailableSentence");
+            return StatusReport.Restored(processId, Loc.F("PatcherRestored", processId, resolution, desktopStatus));
+        }
+        finally { Native.CloseHandle(handle); }
+    }
+
+    private static byte[] CreatePatchBytes() =>
+        RuntimeInformation.ProcessArchitecture == Architecture.Arm64
+            ? new byte[] { 0xC0, 0x03, 0x5F, 0xD6 } // ARM64 RET
+            : new byte[] { 0xC3 };                 // x64 RET
+
+    private static int RvaToFileOffset(byte[] image, ulong rva, int length)
+    {
+        if (image.Length < 0x40 || image[0] != (byte)'M' || image[1] != (byte)'Z')
+            throw new InvalidDataException(Loc.T("ResolverInvalidPeFile"));
+        var pe = BitConverter.ToInt32(image, 0x3c);
+        if (pe < 0 || pe > image.Length - 24 || BitConverter.ToUInt32(image, pe) != 0x00004550)
+            throw new InvalidDataException(Loc.T("ResolverInvalidPeHeader"));
+        var sectionCount = BitConverter.ToUInt16(image, pe + 6);
+        var optionalSize = BitConverter.ToUInt16(image, pe + 20);
+        var sectionTable = pe + 24 + optionalSize;
+        for (var i = 0; i < sectionCount; i++)
+        {
+            var section = sectionTable + i * 40;
+            if (section < 0 || section > image.Length - 40) break;
+            var virtualSize = BitConverter.ToUInt32(image, section + 8);
+            var virtualAddress = BitConverter.ToUInt32(image, section + 12);
+            var rawSize = BitConverter.ToUInt32(image, section + 16);
+            var rawPointer = BitConverter.ToUInt32(image, section + 20);
+            var span = Math.Max(virtualSize, rawSize);
+            if (rva < virtualAddress || rva - virtualAddress >= span) continue;
+            var delta = rva - virtualAddress;
+            if (delta >= rawSize) throw new InvalidDataException(Loc.T("PatcherRestoreRvaOutOfRange"));
+            var offset = rawPointer + delta;
+            if (offset > int.MaxValue || (long)offset + length > image.Length)
+                throw new InvalidDataException(Loc.T("PatcherRestoreRvaOutOfRange"));
+            return (int)offset;
+        }
+        throw new InvalidDataException(Loc.T("PatcherRestoreRvaOutOfRange"));
     }
 
     private static (ulong Rva, string Method) ResolveWatermarkRva()
