@@ -78,6 +78,28 @@ cargo build --release
 
 `[profile.release]` 启用了 `opt-level = "z"`、`lto = "fat"`、`codegen-units = 1`、`panic = "abort"`、`strip = true`。
 
+## 免安装独立运行 exe（Portable）
+
+```bash
+cd rust
+python scripts/package-portable.py
+```
+
+脚本会先执行 `cargo build --release --bin uwd`，然后向 PE 注入 `.rsrc` 资源段：
+- `RT_GROUP_ICON` / `RT_ICON`：内嵌 `Assets/UWD3.ico` 的全部 7 个尺寸（16–256 px），资源管理器、任务栏、快捷方式与 Alt+Tab 均显示 UWD3 图标
+- `VS_VERSION_INFO`：`ProductName` = Universal Watermark Disabler 3、`FileVersion` = 2.0.0.0、`CompanyName` = imsancn、`LegalCopyright` = AGPL-3.0 · UWD3 by @imsancn 等文件属性
+
+输出：
+
+| 文件 | 大小（实测） | 说明 |
+| --- | ---: | --- |
+| `rust/dist/UWD3-2.0.0-win-x64.exe` | **664,064 字节（648.5 KiB）** | 单个 exe，免安装、免运行时、可自由改名/移动 |
+| `rust/dist/SHA256SUMS.txt` | — | 对应 SHA-256 校验值 |
+
+实测：仅复制该 exe 到空目录即可运行；窗口、任务栏与托盘图标、页脚超链接、开关与规格展开均正常；文件属性版本信息与图标可被系统正确读取。运行时只依赖 Windows 系统 DLL（KERNEL32/USER32/GDI32/SHELL32/ADVAPI32/WINHTTP/dbghelp/ntdll/msvcrt/ucrt 系统组件），不需要 .NET、VC++ 运行库或 WebView。
+
+> 说明：开发过程中尝试过 Inno Setup 安装包方案，按用户最新要求改为只交付免安装独立 exe；安装器/卸载器仍保留在后续路线图中。
+
 ## 运行
 
 ```powershell

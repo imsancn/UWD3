@@ -30,3 +30,6 @@ Releases/*.msix
 
 # Rust build output
 rust/target/
+
+# Portable release output (built by rust/scripts/package-portable.py)
+rust/dist/
