@@ -96,7 +96,7 @@ python scripts/package-portable.py
 | `rust/dist/UWD3-2.0.0-win-x64.exe` | **664,064 字节（648.5 KiB）** | 单个 exe，免安装、免运行时、可自由改名/移动 |
 | `rust/dist/SHA256SUMS.txt` | — | 对应 SHA-256 校验值 |
 
-实测：仅复制该 exe 到空目录即可运行；窗口、任务栏与托盘图标、页脚超链接、开关与规格展开均正常；文件属性版本信息与图标可被系统正确读取。运行时只依赖 Windows 系统 DLL（KERNEL32/USER32/GDI32/SHELL32/ADVAPI32/WINHTTP/dbghelp/ntdll/msvcrt/ucrt 系统组件），不需要 .NET、VC++ 运行库或 WebView。
+实测：仅复制该 exe 到空目录即可运行；窗口、任务栏与托盘图标、页脚超链接、开关与规格展开均正常；文件属性版本信息与图标可被系统正确读取。运行时只依赖 Windows 系统 DLL（KERNEL32/USER32/GDI32/SHELL32/ADVAPI32/WINHTTP/dbghelp/ntdll/msvcrt 及 api-ms-win-core-synch/bcryptprimitives），不需要 .NET、VC++ 运行库或 WebView。
 
 > 说明：开发过程中尝试过 Inno Setup 安装包方案，按用户最新要求改为只交付免安装独立 exe；安装器/卸载器仍保留在后续路线图中。
 
