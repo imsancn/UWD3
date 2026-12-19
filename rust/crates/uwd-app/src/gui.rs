@@ -34,9 +34,11 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyIcon, DestroyMenu,
     DestroyWindow, DispatchMessageW, DrawIconEx, GetClientRect, GetCursorPos, GetMessageW,
     GetSystemMetrics, GetWindowLongPtrW, GetWindowRect, IsIconic, KillTimer, LoadCursorW,
-    MessageBoxW, PostMessageW, PostQuitMessage, RegisterClassExW, RegisterWindowMessageW, SetForegroundWindow,
+    MessageBoxW, PostMessageW, PostQuitMessage, RegisterClassExW, RegisterWindowMessageW,
+    SendMessageW, SetForegroundWindow,
     SetTimer, SetWindowLongPtrW, SetWindowPos, SetWindowTextW, ShowWindow, TrackPopupMenu,
     TranslateMessage, CREATESTRUCTW, DI_NORMAL, GWLP_USERDATA, HTBOTTOM, HTBOTTOMLEFT,
+    ICON_BIG, ICON_SMALL, WM_SETICON,
     HTBOTTOMRIGHT, HTCAPTION, HTCLIENT, HTLEFT, HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT,
     MF_CHECKED, MF_SEPARATOR, MF_STRING, MSG, SWP_NOACTIVATE, SWP_NOZORDER, SW_HIDE, SW_MINIMIZE,
     SW_RESTORE, SW_SHOW, TPM_LEFTALIGN, TPM_RETURNCMD, TPM_RIGHTBUTTON, TPM_TOPALIGN,
@@ -1470,11 +1472,17 @@ pub fn run(background: bool) -> i32 {
             .chain(std::iter::once(0))
             .collect();
         let hcursor = LoadCursorW(ptr::null_mut(), 32512u16 as *const u16);
+        // Taskbar / Alt+Tab icons come from the window class and WM_SETICON;
+        // the tray icon alone is not enough for the taskbar button.
+        let app_icon_big = assets::load_icon(48);
+        let app_icon_small = assets::load_icon(16);
         let mut wc: WNDCLASSEXW = std::mem::zeroed();
         wc.cbSize = std::mem::size_of::<WNDCLASSEXW>() as u32;
         wc.style = 0x0002 | 0x0001; // CS_HREDRAW | CS_VREDRAW
         wc.lpfnWndProc = Some(wndproc);
         wc.hInstance = hinstance;
+        wc.hIcon = app_icon_big;
+        wc.hIconSm = app_icon_small;
         wc.hCursor = hcursor;
         wc.lpszClassName = class_name.as_ptr();
         RegisterClassExW(&wc);
@@ -1526,6 +1534,8 @@ pub fn run(background: bool) -> i32 {
             MessageBoxW(ptr::null_mut(), text.as_ptr(), caption.as_ptr(), 0x10);
             return 1;
         }
+        SendMessageW(hwnd, WM_SETICON, ICON_BIG as WPARAM, app_icon_big as LPARAM);
+        SendMessageW(hwnd, WM_SETICON, ICON_SMALL as WPARAM, app_icon_small as LPARAM);
         if !background {
             ShowWindow(hwnd, SW_SHOW);
             UpdateWindow(hwnd);
@@ -1546,6 +1556,12 @@ pub fn run(background: bool) -> i32 {
         }
         if let Some(fonts) = state.fonts.take() {
             fonts.destroy();
+        }
+        if !app_icon_big.is_null() {
+            DestroyIcon(app_icon_big);
+        }
+        if !app_icon_small.is_null() {
+            DestroyIcon(app_icon_small);
         }
         0
     }
