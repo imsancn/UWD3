@@ -14,7 +14,7 @@
   - 下载文件缓存到 `%LOCALAPPDATA%\UWD3\Symbols\references`，解析结果缓存到 `resolution.json`（与 1.x 格式/路径兼容，可直接复用已有缓存）
 - **进程修补**：定位 Shell 桌面资源管理器进程 → `shell32.dll` 基址 → `VirtualProtectEx` + `WriteProcessMemory` + `FlushInstructionCache` → 桌面刷新；支持实时恢复原始字节、重启资源管理器后自动重新应用
 - **监视服务**：独立工作线程等待 Explorer 进程退出，断开/关闭开关实时响应，失败自动 30 秒重试
-- **原生 Win32 界面**：GDI 双缓冲自绘，沿用 1.x 视觉设计（深色 Masthead、状态 Hero 卡片、开关、可折叠 Windows 规格、页脚语言选择器），支持 175% 等高分屏 DPI 缩放
+- **原生 Win32 界面**：GDI 双缓冲自绘，沿用 1.x 视觉设计（深色 Masthead、状态 Hero 卡片、开关、可折叠 Windows 规格、页脚语言选择器），支持 175% 等高分屏 DPI 缩放；任务栏/窗口使用内嵌 `UWD3.ico` 图标，页脚引用作者与项目链接可点击（默认浏览器打开）
 - **系统托盘**：左键打开窗口、右键菜单（打开 / 退出）、`TaskbarCreated` 自动重建图标、登录阶段失败重试；关闭窗口仅隐藏到托盘
 - **后台模式**：`--background` 不显示窗口，仅托盘 + 监视线程
 - **设置与本地化**：跟随系统 / English / 简体中文，注册表 `HKCU\Software\XZDDev\UWD3` 持久化；登录启动（`Run` 键 `UWD3` + `--background`）与路径同步
@@ -73,7 +73,7 @@ cargo build --release
 
 | 文件 | 大小（实测） | 说明 |
 | --- | ---: | --- |
-| `target/release/uwd.exe` | **582,656 字节（约 569 KB）** | 主程序，无运行时依赖，可自由改名 |
+| `target/release/uwd.exe` | **585,216 字节（约 572 KB）** | 主程序，无运行时依赖，可自由改名 |
 | `target/release/uwd-cli.exe` | **448,000 字节（约 438 KB）** | 控制台工具（解析/修补/诊断） |
 
 `[profile.release]` 启用了 `opt-level = "z"`、`lto = "fat"`、`codegen-units = 1`、`panic = "abort"`、`strip = true`。
@@ -103,7 +103,7 @@ uwd-cli net <url> # WinHTTP 下载诊断
 
 | 指标 | 1.2.0（C# / WinUI 3） | 2.0（Rust / Win32） |
 | --- | ---: | ---: |
-| 单文件体积 | 67.5 MB（精简后） | **0.56 MB** |
+| 单文件体积 | 67.5 MB（精简后） | **0.57 MB** |
 | 可见窗口工作集 | 约 210 MB | 约 20 MB（大部分为共享系统 DLL） |
 | 可见窗口私有内存 | 约 125 MB | **约 3.5 MB** |
 | 后台模式工作集 / 私有内存 | — | 约 15.5 MB / **约 3.0 MB** |

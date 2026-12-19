@@ -27,8 +27,8 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     ReleaseCapture, SetCapture, TrackMouseEvent, TRACKMOUSEEVENT,
 };
 use windows_sys::Win32::UI::Shell::{
-    Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY,
-    NOTIFYICONDATAW, NOTIFYICONDATAW_0,
+    ShellExecuteW, Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE,
+    NIM_MODIFY, NOTIFYICONDATAW, NOTIFYICONDATAW_0,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyIcon, DestroyMenu,
@@ -76,6 +76,38 @@ const C_HOVER_DARK: COLORREF = 0x33291F; // #1F2933
 const C_HOVER_LIGHT: COLORREF = 0xE2E8E8; // #E8E8E2
 const C_OFF_PILL: COLORREF = 0x4E4640; // #40464E-ish
 const C_OFF_PILL_LIGHT: COLORREF = 0xCED4D3;
+const C_LINK: COLORREF = 0x264AC7; // #C74A26, readable orange-ink for footer links
+
+struct CreditToken {
+    text: &'static str,
+    url: Option<&'static str>,
+}
+
+const CREDIT_ZH: [CreditToken; 8] = [
+    CreditToken { text: "UWD3 作者 ", url: None },
+    CreditToken { text: "@imsancn", url: Some("https://github.com/imsancn") },
+    CreditToken { text: " · Code by 大肥鱼（DeepSeek） · 基于 ", url: None },
+    CreditToken { text: "XZDDev 开源 WatermarkGuard 代码", url: Some("https://github.com/XZDDev/WatermarkGuard") },
+    CreditToken { text: " · 灵感来自 ", url: None },
+    CreditToken { text: "pr701 的 UWD", url: Some("https://github.com/pr701/universal-watermark-disabler") },
+    CreditToken { text: " 与 ", url: None },
+    CreditToken { text: "@machineonamission 的 UWD2", url: Some("https://github.com/machineonamission/uwd2") },
+];
+
+const CREDIT_EN: [CreditToken; 8] = [
+    CreditToken { text: "UWD3 by ", url: None },
+    CreditToken { text: "@imsancn", url: Some("https://github.com/imsancn") },
+    CreditToken { text: " · Code by 大肥鱼 (DeepSeek) · Based on ", url: None },
+    CreditToken { text: "XZDDev's open-source WatermarkGuard code", url: Some("https://github.com/XZDDev/WatermarkGuard") },
+    CreditToken { text: " · Inspired by ", url: None },
+    CreditToken { text: "UWD by pr701", url: Some("https://github.com/pr701/universal-watermark-disabler") },
+    CreditToken { text: " and ", url: None },
+    CreditToken { text: "UWD2 by @machineonamission", url: Some("https://github.com/machineonamission/uwd2") },
+];
+
+fn credit_tokens() -> &'static [CreditToken] {
+    if loc::is_chinese() { &CREDIT_ZH } else { &CREDIT_EN }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Hot {
@@ -86,6 +118,7 @@ enum Hot {
     Language,
     Minimize,
     Close,
+    Link(usize),
 }
 
 struct Fonts {
@@ -307,6 +340,7 @@ struct AppState {
     specs_expanded: bool,
     hover: Hot,
     pressing: Hot,
+    link_rects: Vec<(RECT, &'static str)>,
     mouse_tracking: bool,
     window_visible: bool,
     exiting: bool,
@@ -333,6 +367,7 @@ impl AppState {
             specs_expanded: false,
             hover: Hot::None,
             pressing: Hot::None,
+            link_rects: Vec::new(),
             mouse_tracking: false,
             window_visible: !background,
             exiting: false,
@@ -614,6 +649,19 @@ impl AppState {
         }
     }
 
+    fn hit_test(&self, x: i32, y: i32, layout: &Layout) -> Hot {
+        let hot = layout.hit(x, y);
+        if hot != Hot::None {
+            return hot;
+        }
+        for (index, (rect, _)) in self.link_rects.iter().enumerate() {
+            if in_rect(rect, x, y) {
+                return Hot::Link(index);
+            }
+        }
+        Hot::None
+    }
+
     fn activate(&mut self, hot: Hot, layout: &Layout) {
         match hot {
             Hot::Close => self.hide_to_tray(),
@@ -649,6 +697,11 @@ impl AppState {
                 self.resize_for_content();
             }
             Hot::Language => self.show_language_menu(layout),
+            Hot::Link(index) => {
+                if let Some((_, url)) = self.link_rects.get(index) {
+                    open_url(url);
+                }
+            }
             Hot::None => {}
         }
     }
@@ -678,7 +731,7 @@ impl AppState {
         }
     }
 
-    fn paint(&self, hwnd: HWND) {
+    fn paint(&mut self, hwnd: HWND) {
         unsafe {
             let mut ps: PAINTSTRUCT = std::mem::zeroed();
             let hdc = BeginPaint(hwnd, &mut ps);
@@ -703,7 +756,8 @@ impl AppState {
             self.draw_header(mem, fonts, &layout);
             self.draw_hero(mem, fonts, &layout);
             self.draw_settings(mem, fonts, &layout);
-            self.draw_footer(mem, fonts, &layout);
+            let links = self.draw_footer(mem, fonts, &layout);
+            self.link_rects = links;
             BitBlt(hdc, 0, 0, w, h, mem, 0, 0, SRCCOPY);
             SelectObject(mem, old_bmp);
             DeleteObject(bmp as HGDIOBJ);
@@ -1012,7 +1066,7 @@ impl AppState {
         }
     }
 
-    unsafe fn draw_footer(&self, hdc: HDC, fonts: &Fonts, l: &Layout) {
+    unsafe fn draw_footer(&self, hdc: HDC, fonts: &Fonts, l: &Layout) -> Vec<(RECT, &'static str)> {
         let s = |v: f32| (v * l.s).round() as i32;
         fill_rect(
             hdc,
@@ -1044,18 +1098,46 @@ impl AppState {
         };
         draw_text_wrapped(hdc, loc::t("FooterDisclaimer"), &note_rect, fonts.footer, C_MUTED);
         let note_h = measure_wrapped(hdc, loc::t("FooterDisclaimer"), fonts.footer, note_w.max(1));
-        let credits_rect = RECT {
-            left: pad,
-            top: note_rect.top + note_h + s(7.0),
-            right: l.w - pad,
-            bottom: l.h - s(6.0),
-        };
-        let credits_h = measure_wrapped(hdc, loc::t("Credits"), fonts.footer, (l.w - pad * 2).max(1));
-        let mut credits_rect = credits_rect;
-        credits_rect.bottom = (credits_rect.top + credits_h + s(2.0)).min(l.h - 2);
-        set_clip(hdc, &credits_rect);
-        draw_text_wrapped(hdc, loc::t("Credits"), &credits_rect, fonts.footer, C_MUTED);
-        set_clip_none(hdc);
+
+        // Rich credits line: clickable links are drawn underlined and recorded for hit testing.
+        let mut links: Vec<(RECT, &'static str)> = Vec::new();
+        let line_h = s(15.0);
+        let right = l.w - pad;
+        let mut x = pad;
+        let mut y = note_rect.top + note_h + s(7.0);
+        for token in credit_tokens() {
+            let tw = text_width(hdc, token.text, fonts.footer);
+            if x > pad && x + tw > right {
+                x = pad;
+                y += line_h;
+            }
+            if y + line_h > l.h - s(2.0) {
+                break;
+            }
+            match token.url {
+                Some(url) => {
+                    let index = links.len();
+                    let hovered = self.hover == Hot::Link(index);
+                    let color = if hovered { C_SIGNAL } else { C_LINK };
+                    draw_text(hdc, token.text, x, y, fonts.footer, color, 0);
+                    let pen_w = ((0.8 * l.s).round() as i32).max(1);
+                    draw_underline(hdc, x, y + s(12.0), x + tw, color, pen_w);
+                    links.push((
+                        RECT {
+                            left: x,
+                            top: y,
+                            right: x + tw,
+                            bottom: y + line_h,
+                        },
+                        url,
+                    ));
+                }
+                None => {
+                    draw_text(hdc, token.text, x, y, fonts.footer, C_MUTED, 0);
+                }
+            }
+            x += tw;
+        }
 
         // Language selector button.
         let hovered = self.hover == Hot::Language;
@@ -1070,6 +1152,7 @@ impl AppState {
         let label = Self::language_label(loc::preference());
         let rect = l.lang_btn;
         draw_text_centered(hdc, label, &rect, fonts.smaller, C_INK);
+        links
     }
 }
 
@@ -1105,6 +1188,30 @@ unsafe fn draw_line(hdc: HDC, x1: i32, y1: i32, x2: i32, y2: i32, color: COLORRE
     LineTo(hdc, x2, y2);
     SelectObject(hdc, op);
     DeleteObject(pen as HGDIOBJ);
+}
+
+unsafe fn draw_underline(hdc: HDC, x1: i32, y: i32, x2: i32, color: COLORREF, width: i32) {
+    let pen = CreatePen(PS_SOLID, width.max(1), color);
+    let op = SelectObject(hdc, pen as HGDIOBJ);
+    MoveToEx(hdc, x1, y, ptr::null_mut());
+    LineTo(hdc, x2, y);
+    SelectObject(hdc, op);
+    DeleteObject(pen as HGDIOBJ);
+}
+
+fn open_url(url: &str) {
+    let verb: Vec<u16> = "open".encode_utf16().chain(std::iter::once(0)).collect();
+    let target: Vec<u16> = url.encode_utf16().chain(std::iter::once(0)).collect();
+    unsafe {
+        ShellExecuteW(
+            ptr::null_mut(),
+            verb.as_ptr(),
+            target.as_ptr(),
+            ptr::null(),
+            ptr::null(),
+            1,
+        );
+    }
 }
 
 unsafe fn text_width(hdc: HDC, text: &str, font: HFONT) -> i32 {
@@ -1214,24 +1321,6 @@ unsafe fn measure_wrapped(hdc: HDC, text: &str, font: HFONT, width: i32) -> i32 
     r.bottom - r.top
 }
 
-fn set_clip(hdc: HDC, rect: &RECT) {
-    unsafe {
-        windows_sys::Win32::Graphics::Gdi::IntersectClipRect(
-            hdc,
-            rect.left,
-            rect.top,
-            rect.right,
-            rect.bottom,
-        );
-    }
-}
-
-fn set_clip_none(hdc: HDC) {
-    unsafe {
-        windows_sys::Win32::Graphics::Gdi::SelectClipRgn(hdc, ptr::null_mut());
-    }
-}
-
 // ---- Window procedure ------------------------------------------------------
 
 unsafe fn state_from_hwnd(hwnd: HWND) -> *mut AppState {
@@ -1325,6 +1414,7 @@ unsafe extern "system" fn wndproc(
                         | Hot::Language
                         | Hot::Close
                         | Hot::Minimize
+                        | Hot::Link(_)
                 );
                 let cursor = LoadCursorW(
                     ptr::null_mut(),
@@ -1341,7 +1431,7 @@ unsafe extern "system" fn wndproc(
             let x = (lparam & 0xffff) as i16 as i32;
             let y = ((lparam >> 16) & 0xffff) as i16 as i32;
             let layout = state.client_layout();
-            let hot = layout.hit(x, y);
+            let hot = state.hit_test(x, y, &layout);
             if hot != state.hover {
                 state.hover = hot;
                 state.invalidate();
@@ -1368,7 +1458,7 @@ unsafe extern "system" fn wndproc(
             let x = (lparam & 0xffff) as i16 as i32;
             let y = ((lparam >> 16) & 0xffff) as i16 as i32;
             let layout = state.client_layout();
-            let hot = layout.hit(x, y);
+            let hot = state.hit_test(x, y, &layout);
             if hot != Hot::None {
                 state.pressing = hot;
                 SetCapture(hwnd);
@@ -1380,7 +1470,7 @@ unsafe extern "system" fn wndproc(
             let x = (lparam & 0xffff) as i16 as i32;
             let y = ((lparam >> 16) & 0xffff) as i16 as i32;
             let layout = state.client_layout();
-            let hot = layout.hit(x, y);
+            let hot = state.hit_test(x, y, &layout);
             let pressed = state.pressing;
             state.pressing = Hot::None;
             ReleaseCapture();
