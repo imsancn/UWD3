@@ -2,6 +2,8 @@
 
 简体中文 | [English](README.md)
 
+> **2.0 版本（Rust 重写，开发中）：** 原生 Rust 实现位于 [`rust/`](rust/README.md)，开发分支 `rust-2.0`。
+
 <img src="Assets/UWD3Icon.png" alt="Universal Watermark Disabler 3 (UWD3) 图标" width="420" />
 
 Universal Watermark Disabler 3（UWD3）是 Universal Watermark Disabler 系列的第三代产品。它是一款 WinUI 3 工具，用于在当前用户的资源管理器（Explorer）进程运行期间隐藏 Windows Insider 预览版水印。它会从已安装的 `shell32.dll` PDB 中解析水印例程；当 Microsoft 尚未为当前版本发布该符号时，则通过邻近的 Insider PDB 校验匹配结果。UWD3 会修补正在运行的 `explorer.exe` 进程，并监视资源管理器重启以便再次应用修改；也可以在你登录时静默启动到通知区域。

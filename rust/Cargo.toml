@@ -1,0 +1,16 @@
+[workspace]
+members = ["crates/uwd-core", "crates/uwd-app"]
+resolver = "2"
+
+[workspace.package]
+version = "2.0.0"
+edition = "2021"
+license = "AGPL-3.0-only"
+
+# Size-optimized release profile: small native executable, no runtime dependency.
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true

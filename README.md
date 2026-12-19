@@ -2,6 +2,8 @@
 
 English | [简体中文](README.zh-CN.md)
 
+> **Version 2.0 (Rust rewrite, in development):** the native Rust implementation lives in [`rust/`](rust/README.md) on the `rust-2.0` branch.
+
 <img src="Assets/UWD3Icon.png" alt="Universal Watermark Disabler 3 (UWD3) icon" width="420" />
 
 Universal Watermark Disabler 3 (UWD3) is the third generation of the Universal Watermark Disabler series. It is a WinUI 3 utility for keeping the Windows Insider build watermark hidden while the current user's Explorer process is running. It resolves the watermark routine from the installed `shell32.dll` PDB and, when Microsoft has not published that symbol for the current build, validates a match from a nearby Insider PDB. It patches the live `explorer.exe` process and watches for Explorer restarts so it can apply the change again. It can also start silently in the notification area when you sign in.

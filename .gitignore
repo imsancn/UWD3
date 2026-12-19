@@ -27,3 +27,6 @@ packages/
 Releases/*.exe
 Releases/*.msi
 Releases/*.msix
+
+# Rust build output
+rust/target/
