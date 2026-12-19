@@ -26,7 +26,7 @@ UWD3 builds on the open-source WatermarkGuard codebase by XZDDev and continues t
 2. Run `UWD3.exe` (single-file build), or extract the portable zip and run `UWD3.exe` inside the extracted folder. Keep the executable name `UWD3.exe`: renaming it breaks WinUI resource lookup. The single-file build selects the x64 runtime; build from source for ARM64.
 3. Launch UWD3. On first use, it needs internet access to retrieve the matching or nearby Microsoft PDB and, when needed, the reference `shell32.dll`; these are cached in `%LOCALAPPDATA%\UWD3\Symbols`.
 4. Leave the app running in the notification area to monitor Explorer. Closing the window minimizes it there; choose **Exit** from the tray menu to stop it.
-5. The home page exposes only the core controls. Keep **Remove desktop watermark** on to apply the change now and reapply it whenever Explorer restarts. Turn it off to restore the original watermark in the current Explorer process without restarting Explorer. **Start with Windows** is on by default on first run, so UWD3 launches silently in the tray at sign-in; turn it off from the switch if you prefer a manual start. Both settings apply only to your Windows account.
+5. The home page exposes only the core controls. Keep **Remove desktop watermark** on to apply the change now and reapply it whenever Explorer restarts. Turn it off to restore the original watermark in the current Explorer process without restarting Explorer. **Start with Windows** is on by default on first run, so UWD3 launches silently in the tray at sign-in; turn it off from the switch if you prefer a manual start. Both settings apply only to your Windows account. On every launch the sign-in entry is re-synced to the running executable, so moving, renaming, or replacing `UWD3.exe` only requires running it once.
 6. The footer holds the language selector (follow Windows, English, or Simplified Chinese) and the short credits line.
 7. **Windows specifications** stays collapsed behind **Details**. Expand it to see the same values as Settings → System → About (edition, version, install date, evaluation end date, OS build, feature experience pack, and architecture).
 
@@ -92,7 +92,9 @@ The project targets `net10.0-windows10.0.19041.0`. It uses WinUI 3 and a native 
 - The Explorer watermark patch does not edit `shell32.dll` or activate Windows.
 - The change is made to executable memory in the current user's `explorer.exe`. It does not install a service or request elevation. An incompatible Windows update could cause symbol resolution to fail or make Explorer unstable.
 - **Start with Windows** is enabled by default on first run. It writes `UWD3` with `--background` to the current user's `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` key; turning the switch off removes the entry and remembers that choice in `HKCU\Software\XZDDev\UWD3`.
-- Internet access is required when symbols need to be fetched or refreshed. Cached PDBs and reference images are kept under `%LOCALAPPDATA%\UWD3\Symbols`.
+- Internet access is required when symbols need to be fetched or refreshed. Cached PDBs, reference images, and the validated watermark RVA (`resolution.json`) are kept under `%LOCALAPPDATA%\UWD3\Symbols`, so later sign-in starts need neither the network nor PDB parsing.
+- At sign-in the notification area may not be ready yet: the tray icon retries and re-registers after the taskbar is recreated, and a tray failure never prevents the watermark monitor from starting.
+- A diagnostic log is written to `%LOCALAPPDATA%\UWD3\logs\uwd3.log` (launch mode, watermark RVA resolution/cache, monitor status changes, and tray/sign-in issues) to help troubleshoot starts that do not take effect after sign-in.
 - Current support intent is x64 and ARM64; x86 is not supported.
 - Last tested on Windows 11 Pro Insider Preview build `29728.1002.rs_prerelease.261210-1517` (x64).
 

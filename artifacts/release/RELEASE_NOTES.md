@@ -1,30 +1,29 @@
-# Universal Watermark Disabler 3 (UWD3) 1.2.0
+# Universal Watermark Disabler 3 (UWD3) 1.3.0
 
 English | [简体中文](RELEASE_NOTES.zh-CN.md)
 
-Released: 2026-12-17 · win-x64 · self-contained (.NET 10 + Windows App SDK 2.7.2)
+Released: 2026-12-19 · win-x64 · self-contained (.NET 10 + Windows App SDK 2.7.2)
 
 ## Files
 
 | File | Size | SHA-256 |
 | --- | ---: | --- |
-| `UWD3.exe` | 96,875,051 bytes (92.4 MiB) | `2afd9c86d7f2f7afc07e9c8203733f48bfbfd6e5b8dc139d686e9cc5853ae430` |
-| `UWD3-1.2.0-win-x64-portable.zip` | 95,012,650 bytes (90.6 MiB) | `3eb6140db0d13d42c4501d48604b281ead788caadac4ecf56a5c1a5e4dd32767` |
+| `UWD3.exe` | 70,790,415 bytes (67.5 MiB) | `5a43172a6e4caf3e8825310e1a6efdd375787c7c1538c24705fe2fbbc837566d` |
+| `UWD3-1.3.0-win-x64-portable.zip` | 68,744,477 bytes (65.6 MiB) | `b53a4549addcbbc5da1f510e61a00acb0075ce157b289f6d14595ee0e53d78f0` |
 
-- **Single-file `UWD3.exe`**: run directly. It extracts the runtime on first launch, so cold start is slower (~20 s). Keep the filename `UWD3.exe`; renaming breaks WinUI PRI resource lookup.
-- **Portable zip**: extract the `UWD3-1.2.0-win-x64` folder and run `UWD3.exe` inside. 522 files, including `UWD3.payload.txt` (521 entries) used by the uninstaller. Warm start is about 1–2 seconds and memory use is lower.
+- **Single-file `UWD3.exe`**: run directly. The bundle is compressed to stay under GitHub's 100 MB file limit; it extracts the runtime on first launch, so cold start is slower (~20 s). Keep the filename `UWD3.exe`; renaming breaks WinUI PRI resource lookup.
+- **Portable zip**: extract the `UWD3-1.3.0-win-x64` folder and run `UWD3.exe` inside. 453 files, including `UWD3.payload.txt` (452 entries) used by the uninstaller. Warm start is about 1–2 seconds and memory use is lower.
 
 ## Highlights
 
-- **Rebranded to Universal Watermark Disabler 3 (UWD3)** with a new ink-and-orange icon whose badge matches the UI accent.
-- **Redesigned core home page**: one main "Remove desktop watermark" switch, "Start with Windows" row, collapsible Windows specifications, and a slim footer. Removed the Insider/Activation settings buttons, Beta svsvc panel, Preview caveat InfoBar, six-row specs card, start-minimized switch and link clutter.
+- **Persistent watermark resolution cache.** The validated watermark RVA is saved to `resolution.json` under `%LOCALAPPDATA%\UWD3\Symbols`, bound to the exact installed `shell32.dll` (path, length, timestamp, PE identity) and re-validated before reuse. Later sign-in starts need neither network access nor PDB parsing.
+- **Diagnostic log.** `%LOCALAPPDATA%\UWD3\logs\uwd3.log` records launch mode, RVA resolution/cache hits, monitor status changes, and sign-in/tray issues, so starts that do not take effect can be troubleshot without a debugger. Append-only, capped at 256 KB with one rotation.
+- **Sign-in startup stays in sync.** With startup enabled, the Run command is re-synced to the currently running executable path on every launch; moving, renaming or replacing `UWD3.exe` no longer leaves a stale sign-in command.
+- **More robust sign-in start.** The Explorer monitor now starts before the tray icon; the tray host retries when the taskbar is still initializing and a tray failure no longer prevents watermark monitoring. WinbIndex/network failures are handled as normal diagnostics that the monitor can retry.
+- **Improved desktop repaint.** Finds `SHELLDLL_DefView` under `Progman` or a top-level `WorkerW` and redraws the desktop host, so an already-painted watermark is refreshed on newer shells and wallpaper slideshows.
+- **Redesigned core home page**: one main "Remove desktop watermark" switch, "Start with Windows" row, collapsible Windows specifications, and a slim footer.
 - **Turn the switch off to restore the watermark immediately** in the running Explorer process without restarting Explorer; turn it on to reapply and keep watching for Explorer restarts.
-- **Start with Windows is enabled by default on first run** and launches silently to the tray with `--background`; turning it off records the opt-out.
-- **Performance and resource use**:
-  - Explorer monitoring waits on the shell process handle instead of polling every 2 seconds (15 s safety re-check).
-  - Validated watermark RVA is cached per installed `shell32.dll` (length + timestamp), skipping repeated DLL reads and PDB parsing on restarts and toggles.
-  - Hidden sign-in start uses a native tray host and monitor without creating the WinUI window (~36% lower working set, 14 vs 30 threads in Debug measurements); the window is created lazily when opened from the tray.
-  - Header icon decodes at 128 px instead of the full 1024 px image.
+- **Performance and resource use**: Explorer monitoring waits on the shell process handle instead of polling (15 s safety re-check); the hidden sign-in start uses a native tray host and monitor without creating the WinUI window; the header icon decodes at 128 px.
 - **Built-in uninstaller retained**: removes only UWD3-owned files, validates the payload manifest, rejects unknown files/reparse points, stops same-install instances, removes per-user settings/cache/Run entry, restores a legacy saved svsvc value when applicable, and restarts Explorer interactively.
 
 ## Credits and disclaimer
@@ -39,8 +38,8 @@ UWD3 is an unofficial tool, not affiliated with or endorsed by Microsoft. It mod
 
 ## QA performed on this build
 
+- Release build: 0 warnings, 0 errors.
 - Windows 11 Pro Insider Preview 29728.1002 (x64), 175% DPI.
-- Portable zip extracted, launched, applied the change in <2 s with a warm symbol cache (cold online symbol fetch ~88 s on this network), UI status changed to "Removed", all six Windows specification values matched Settings.
-- Single-file `UWD3.exe` cold start opened the main window in ~21 s (v1.2.0, 812×889 physical), full header/subtitle visible.
-- Main switch off/on verified live restore without restarting Explorer; auto-start created `"...UWD3.exe" --background` with `StartWithWindows=1`.
-- Debug and Release builds: 0 warnings, 0 errors.
+- Single-file `UWD3.exe` launched as a window, reported version 1.3.0.0, entered `Watching`, reused the saved resolution `0x7AD20`, and reported `AlreadyDisabled` with a desktop refresh request.
+- Diagnostic log confirmed launch mode, saved-resolution hit, monitor status changes, and sign-in command sync.
+- Both release files pass SHA-256 verification; portable zip passes integrity check.

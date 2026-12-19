@@ -1,7 +1,12 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 
 namespace UWD3;
+
+/// <summary>Resolution persisted across sign-in starts so a reboot does not need PDB parsing or network access.</summary>
+internal sealed record SavedResolution(string ImagePath, long Length, long LastWriteUtcTicks, uint Timestamp,
+    uint ImageSize, ulong Rva, uint FunctionSize, string Resolution);
 
 /// <summary>Resolves the watermark routine from the installed shell32 PDB and patches only the live Explorer process.</summary>
 internal static class WatermarkPatcher
@@ -11,6 +16,9 @@ internal static class WatermarkPatcher
     // result avoids re-reading the 16 MB DLL and parsing the cached PDB on every
     // Explorer restart or switch toggle; any Windows update changes the stamp.
     private static (string ImagePath, long Length, DateTime LastWriteUtc, ulong Rva, string Resolution)? _cachedResolution;
+
+    private static string SavedResolutionPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "UWD3", "Symbols", "resolution.json");
 
     public static StatusReport Apply(int processId)
     {
@@ -163,15 +171,66 @@ internal static class WatermarkPatcher
 
             // Resolve directly from shell32.dll's CodeView GUID+age PDB first,
             // following UWD2. The neighboring-build match is the only fallback.
+            var architecture = RuntimeInformation.ProcessArchitecture;
             var bytes = File.ReadAllBytes(image);
-            var resolved = WatermarkNeighborResolver.TryResolve(image, bytes,
-                RuntimeInformation.ProcessArchitecture, out var diagnostic);
+            var hasIdentity = WatermarkNeighborResolver.TryReadIdentity(bytes, architecture, out var timestamp, out var imageSize);
+
+            // A previous run already validated this RVA for this exact image. Reuse it
+            // on later sign-in starts so boot-time runs do not depend on the network,
+            // the WinbIndex index, or DbgHelp parsing the cached PDB again.
+            if (hasIdentity && LoadSavedResolution() is { } saved &&
+                string.Equals(saved.ImagePath, image, StringComparison.OrdinalIgnoreCase) &&
+                saved.Length == info.Length && saved.LastWriteUtcTicks == info.LastWriteTimeUtc.Ticks &&
+                saved.Timestamp == timestamp && saved.ImageSize == imageSize &&
+                WatermarkNeighborResolver.ValidateResolvedRva(bytes, architecture, saved.Rva, saved.FunctionSize))
+            {
+                DiagnosticsLog.Write($"Using saved watermark resolution 0x{saved.Rva:X} ({saved.Resolution}).");
+                _cachedResolution = (image, info.Length, info.LastWriteTimeUtc, saved.Rva, saved.Resolution);
+                return (saved.Rva, saved.Resolution);
+            }
+
+            var resolved = WatermarkNeighborResolver.TryResolve(image, bytes, architecture, out var diagnostic);
             if (resolved is { } match)
             {
+                DiagnosticsLog.Write($"Resolved watermark RVA 0x{match.Rva:X} ({match.Resolution}).");
+                SaveResolution(new SavedResolution(image, info.Length, info.LastWriteTimeUtc.Ticks,
+                    hasIdentity ? timestamp : 0, hasIdentity ? imageSize : 0, match.Rva, match.FunctionSize, match.Resolution));
                 _cachedResolution = (image, info.Length, info.LastWriteTimeUtc, match.Rva, match.Resolution);
                 return (match.Rva, match.Resolution);
             }
+            DiagnosticsLog.Write($"Watermark resolution failed: {diagnostic}");
             throw new InvalidOperationException(Loc.F("PatcherNoChangeMade", diagnostic));
+        }
+    }
+
+    private static SavedResolution? LoadSavedResolution()
+    {
+        try
+        {
+            var path = SavedResolutionPath;
+            if (!File.Exists(path)) return null;
+            return JsonSerializer.Deserialize<SavedResolution>(File.ReadAllText(path));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    private static void SaveResolution(SavedResolution resolution)
+    {
+        try
+        {
+            var path = SavedResolutionPath;
+            var folder = Path.GetDirectoryName(path);
+            if (folder is not null) Directory.CreateDirectory(folder);
+            var temp = path + ".tmp";
+            File.WriteAllText(temp, JsonSerializer.Serialize(resolution));
+            File.Move(temp, path, true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            DiagnosticsLog.Write($"Saving resolution cache failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 
@@ -184,38 +243,72 @@ internal static class WatermarkPatcher
         internal const uint PAGE_EXECUTE_READWRITE = 0x40;
         private const uint SHCNE_ASSOCCHANGED = 0x08000000;
         private const uint SHCNF_IDLIST = 0x0000;
-        private const uint GW_CHILD = 5;
         private const uint WM_COMMAND = 0x0111;
+        private const uint RDW_INVALIDATE = 0x0001;
+        private const uint RDW_ERASE = 0x0004;
+        private const uint RDW_ALLCHILDREN = 0x0080;
         private const int ShowDesktopIconsCommand = 0x7402;
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindowW(string className, string windowName);
-        [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr hwnd, uint command);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindowW(string className, string? windowName);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindowExW(IntPtr parent, IntPtr after, string? className, string? windowName);
         [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool IsWindowVisible(IntPtr hwnd);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr SendMessageW(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
+        [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool RedrawWindow(IntPtr hwnd, IntPtr updateRect, IntPtr updateRegion, uint flags);
         [DllImport("shell32.dll")] private static extern void SHChangeNotify(uint eventId, uint flags, IntPtr item1, IntPtr item2);
 
         internal static bool RefreshDesktop()
         {
             var programManager = FindWindowW("Progman", "Program Manager");
-            var workerWindow = GetWindow(programManager, GW_CHILD);
-            var desktopIcons = GetWindow(workerWindow, GW_CHILD);
-            if (programManager == IntPtr.Zero || workerWindow == IntPtr.Zero || desktopIcons == IntPtr.Zero) return false;
+            var defView = FindDesktopDefView(programManager);
+            if (programManager == IntPtr.Zero && defView == IntPtr.Zero) return false;
 
-            if (IsWindowVisible(desktopIcons))
-            {
-                // UWD2 uses this shell notification to trigger a desktop repaint.
-                SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, IntPtr.Zero, IntPtr.Zero);
-                return true;
-            }
-            else
+            // UWD2 uses this shell notification to trigger a desktop repaint.
+            SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, IntPtr.Zero, IntPtr.Zero);
+
+            // Newer shells do not always keep SHELLDLL_DefView as Progman's first child
+            // (it can sit under a top-level WorkerW). Invalidate the host desktop window
+            // as well so an already painted watermark is repainted without it.
+            var host = programManager != IntPtr.Zero ? programManager : GetParent(defView);
+            if (host != IntPtr.Zero)
+                _ = RedrawWindow(host, IntPtr.Zero, IntPtr.Zero, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
+
+            var desktopIcons = defView != IntPtr.Zero ? FindWindowExW(defView, IntPtr.Zero, "SysListView32", null) : IntPtr.Zero;
+            if (desktopIcons != IntPtr.Zero && !IsWindowVisible(desktopIcons))
             {
                 // With desktop icons hidden, the notification does not repaint
                 // the watermark; toggle the desktop icons off and back on.
                 var command = new IntPtr(ShowDesktopIconsCommand);
-                _ = SendMessageW(workerWindow, WM_COMMAND, command, IntPtr.Zero);
-                _ = SendMessageW(workerWindow, WM_COMMAND, command, IntPtr.Zero);
-                return true;
+                var target = host != IntPtr.Zero ? host : programManager;
+                _ = SendMessageW(target, WM_COMMAND, command, IntPtr.Zero);
+                _ = SendMessageW(target, WM_COMMAND, command, IntPtr.Zero);
             }
+            return true;
         }
+
+        private static IntPtr FindDesktopDefView(IntPtr programManager)
+        {
+            if (programManager != IntPtr.Zero)
+            {
+                var direct = FindWindowExW(programManager, IntPtr.Zero, "SHELLDLL_DefView", null);
+                if (direct != IntPtr.Zero) return direct;
+                var child = IntPtr.Zero;
+                while ((child = FindWindowExW(programManager, child, null, null)) != IntPtr.Zero)
+                {
+                    var nested = FindWindowExW(child, IntPtr.Zero, "SHELLDLL_DefView", null);
+                    if (nested != IntPtr.Zero) return nested;
+                }
+            }
+
+            // With a wallpaper slideshow or newer shells, SHELLDLL_DefView lives under a WorkerW.
+            var worker = IntPtr.Zero;
+            while ((worker = FindWindowExW(IntPtr.Zero, worker, "WorkerW", null)) != IntPtr.Zero)
+            {
+                var view = FindWindowExW(worker, IntPtr.Zero, "SHELLDLL_DefView", null);
+                if (view != IntPtr.Zero) return view;
+            }
+            return IntPtr.Zero;
+        }
+
+        [DllImport("user32.dll")] private static extern IntPtr GetParent(IntPtr hwnd);
         [DllImport("kernel32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] internal static extern bool CloseHandle(IntPtr handle);
         [DllImport("kernel32.dll", SetLastError = true)] internal static extern IntPtr OpenProcess(uint access, [MarshalAs(UnmanagedType.Bool)] bool inherit, int processId);
         [DllImport("kernel32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] internal static extern bool ReadProcessMemory(IntPtr process, IntPtr address, [Out] byte[] buffer, nuint size, out nuint read);

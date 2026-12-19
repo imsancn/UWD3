@@ -18,7 +18,7 @@ public sealed partial class MainWindow : Window
 
     private readonly ExplorerMonitor _monitor = new();
     private readonly WindowsSpecsInfo _windowsSpecs = WindowsSpecsReader.Read();
-    private readonly TrayHost _tray;
+    private readonly TrayHost? _tray;
     private readonly string? _version;
     private StatusReport _lastStatus = StatusReport.Starting;
     private bool _loading;
@@ -41,10 +41,17 @@ public sealed partial class MainWindow : Window
         SetTitleBar(AppTitleBar);
         ApplyTitleBarColors();
 
-        _tray = new TrayHost(hwnd, ShowWindow,
-            () => DispatcherQueue.TryEnqueue(UninstallFromTray),
-            () => DispatcherQueue.TryEnqueue(() => { _allowClose = true; Close(); }));
-        _tray.Show();
+        try
+        {
+            _tray = new TrayHost(hwnd, ShowWindow,
+                () => DispatcherQueue.TryEnqueue(UninstallFromTray),
+                () => DispatcherQueue.TryEnqueue(() => { _allowClose = true; Close(); }));
+            _tray.Show();
+        }
+        catch (Exception ex)
+        {
+            DiagnosticsLog.Write($"Tray host setup failed: {ex.GetType().Name}: {ex.Message}");
+        }
 
         _loading = true;
         ApplySwitch.IsOn = true;
@@ -55,7 +62,7 @@ public sealed partial class MainWindow : Window
         _monitor.StatusChanged += Monitor_StatusChanged;
         _monitor.Start();
 
-        Closed += (_, _) => { _monitor.Dispose(); _tray.Dispose(); };
+        Closed += (_, _) => { _monitor.Dispose(); _tray?.Dispose(); };
         AppWindow.Closing += (_, e) =>
         {
             if (_allowClose) return;

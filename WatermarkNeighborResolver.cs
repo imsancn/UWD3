@@ -6,6 +6,8 @@ using System.Text.RegularExpressions;
 
 namespace UWD3;
 
+internal readonly record struct ResolvedWatermark(uint Rva, uint FunctionSize, string Resolution);
+
 /// <summary>
 /// Resolves the painter from the installed shell32 PDB when available, then
 /// from a nearby Insider PDB if Microsoft has not published the current one.
@@ -32,7 +34,7 @@ internal static class WatermarkNeighborResolver
     private sealed record Function(uint Rva, uint Size);
     private sealed record Match(uint Rva, int Votes, int RunnerUpVotes, uint FunctionSize);
 
-    public static (uint Rva, string Resolution)? TryResolve(string imagePath, byte[] currentImage,
+    public static ResolvedWatermark? TryResolve(string imagePath, byte[] currentImage,
         Architecture architecture, out string diagnostic)
     {
         diagnostic = Loc.T("ResolverNoResolution");
@@ -75,7 +77,8 @@ internal static class WatermarkNeighborResolver
                     exactFunction.Rva == exactSymbol.Rva)
                 {
                     diagnostic = string.Empty;
-                    return (exactFunction.Rva, Loc.F("ResolverMatchedExact", exactFunction.Size));
+                    return new ResolvedWatermark(exactFunction.Rva, exactFunction.Size,
+                        Loc.F("ResolverMatchedExact", exactFunction.Size));
                 }
                 exactPdbIssue = symbol is null
                     ? Loc.T("ResolverExactPdbMissingSymbol")
@@ -93,7 +96,23 @@ internal static class WatermarkNeighborResolver
 
         var version = FileVersionInfo.GetVersionInfo(imagePath);
         var currentBuild = checked((uint)version.FileBuildPart);
-        var references = GetReferences(currentBuild, machine, current.ImageSize, (ulong)currentImage.Length);
+        List<Reference> references;
+        try
+        {
+            references = GetReferences(currentBuild, machine, current.ImageSize, (ulong)currentImage.Length);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException or
+                                       InvalidDataException or InvalidOperationException or ArgumentException or
+                                       OverflowException or TaskCanceledException or
+                                       System.ComponentModel.Win32Exception)
+        {
+            // The WinbIndex endpoint may be unreachable at sign-in before the
+            // network is ready; keep this as a normal resolution diagnostic so
+            // the monitor can retry cleanly instead of failing with a raw error.
+            diagnostic = Loc.F("ResolverDiagnosticJoin", exactPdbIssue,
+                Loc.F("ResolverNeighborIndexFailed", ex.GetType().Name, ex.Message));
+            return null;
+        }
         var neighborIssue = Loc.T("ResolverNoNeighborPassed");
         foreach (var reference in references.Take(12))
         {
@@ -132,7 +151,7 @@ internal static class WatermarkNeighborResolver
                     match.FunctionSize == referenceFunction.Size)
                 {
                     diagnostic = string.Empty;
-                    return (match.Rva,
+                    return new ResolvedWatermark(match.Rva, match.FunctionSize,
                         Loc.F("ResolverMatchedNeighbor", label, match.Votes, match.FunctionSize));
                 }
             }
@@ -147,6 +166,53 @@ internal static class WatermarkNeighborResolver
         diagnostic = Loc.F("ResolverDiagnosticJoin", exactPdbIssue, neighborIssue);
         return null;
     }
+
+    /// <summary>Reads the PE identity used to bind a cached resolution to the installed shell32.dll.</summary>
+    public static bool TryReadIdentity(byte[] image, Architecture architecture, out uint timestamp, out uint imageSize)
+    {
+        timestamp = 0;
+        imageSize = 0;
+        var machine = MachineFor(architecture);
+        if (machine == 0) return false;
+        try
+        {
+            var parsed = ParseImage(image);
+            if (parsed.Machine != machine) return false;
+            timestamp = parsed.Timestamp;
+            imageSize = parsed.ImageSize;
+            return true;
+        }
+        catch (Exception ex) when (ex is InvalidDataException or ArgumentException or IndexOutOfRangeException or OverflowException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Confirms a cached RVA still points at a function entry of the expected size.</summary>
+    public static bool ValidateResolvedRva(byte[] image, Architecture architecture, ulong rva, uint functionSize)
+    {
+        var machine = MachineFor(architecture);
+        if (machine == 0 || rva > uint.MaxValue) return false;
+        try
+        {
+            var parsed = ParseImage(image);
+            if (parsed.Machine != machine) return false;
+            var function = FindFunction(parsed, (uint)rva);
+            return function is not null && function.Rva == (uint)rva &&
+                   (functionSize == 0 || function.Size == functionSize);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or ArgumentException or IndexOutOfRangeException or OverflowException)
+        {
+            return false;
+        }
+    }
+
+    private static ushort MachineFor(Architecture architecture) => architecture switch
+    {
+        Architecture.X64 => (ushort)0x8664,
+        Architecture.Arm64 => (ushort)0xAA64,
+        _ => 0
+    };
 
     private static HttpClient CreateHttpClient()
     {

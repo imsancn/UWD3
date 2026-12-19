@@ -42,8 +42,12 @@ public partial class App : Microsoft.UI.Xaml.Application
                 return;
             }
 
-            StartupRegistration.EnsureDefaultEnabled();
-            if (IsBackgroundStart())
+            StartupRegistration.EnsureConfigured();
+            var background = IsBackgroundStart();
+            DiagnosticsLog.Write($"Starting UWD3 {typeof(App).Assembly.GetName().Version} " +
+                $"({RuntimeInformation.ProcessArchitecture}), mode={(background ? "background" : "window")}, " +
+                $"path={Environment.ProcessPath}");
+            if (background)
             {
                 // Sign-in start stays a native tray host plus monitor; the WinUI window is
                 // only created if the user opens the app from the tray icon.
@@ -62,7 +66,9 @@ public partial class App : Microsoft.UI.Xaml.Application
                 ? "\n" + Loc.F("StartupErrorLocation", line ?? "?", position ?? "?")
                 : string.Empty;
             var details = $"{ex}{location}\nHRESULT: 0x{ex.HResult:X8}";
+            DiagnosticsLog.Write($"Startup failed: {details}");
             MessageBoxW(IntPtr.Zero, Loc.F("StartupFailedMessage", details), Loc.T("StartupFailedCaption"), 0x10);
+            Environment.Exit(1);
         }
     }
 

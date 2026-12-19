@@ -6,6 +6,7 @@ namespace UWD3;
 internal sealed class TrayHost : IDisposable
 {
     private const uint WmApp = 0x8000;
+    private const uint WmTimer = 0x0113;
     private const uint WmLButtonUp = 0x0202;
     private const uint WmLButtonDoubleClick = 0x0203;
     private const uint WmRButtonUp = 0x0205;
@@ -18,6 +19,8 @@ internal sealed class TrayHost : IDisposable
     private const uint MfSeparator = 0x800;
     private const uint TpmRightButton = 2;
     private const uint TpmReturnCommand = 0x0100;
+    private const nuint RetryTimerId = 0x5557;
+    private const uint RetryMilliseconds = 2000;
     private const int GwlpWndProc = -4;
     private const uint IdOpen = 1001;
     private const uint IdExit = 1002;
@@ -33,7 +36,10 @@ internal sealed class TrayHost : IDisposable
     private readonly WindowProcedure _windowProcedure;
     private readonly IntPtr _originalWindowProcedure;
     private readonly IntPtr _icon;
+    private readonly uint _taskbarCreatedMessage;
     private bool _added;
+    private bool _retryTimerActive;
+    private bool _failureLogged;
 
     public TrayHost(IntPtr window, Action showWindow, Action uninstall, Action exit)
     {
@@ -41,6 +47,7 @@ internal sealed class TrayHost : IDisposable
         _showWindow = showWindow;
         _uninstall = uninstall;
         _exit = exit;
+        _taskbarCreatedMessage = RegisterWindowMessageW("TaskbarCreated");
         var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "UWD3.ico");
         _icon = LoadImageW(IntPtr.Zero, iconPath, ImageIcon, 32, 32, LoadFromFile);
         if (_icon == IntPtr.Zero)
@@ -54,12 +61,42 @@ internal sealed class TrayHost : IDisposable
         }
     }
 
-    public void Show()
+    /// <summary>True once the notification-area icon is registered.</summary>
+    public bool IsShown => _added;
+
+    /// <summary>
+    /// Adds the notification-area icon. During sign-in starts the taskbar can still be
+    /// initializing, so a failure here is retried on a timer and on TaskbarCreated
+    /// instead of aborting the caller.
+    /// </summary>
+    public bool Show() => TryAdd();
+
+    private bool TryAdd()
     {
+        if (_added) return true;
         var data = CreateData();
         _added = Shell_NotifyIconW(NimAdd, ref data);
-        if (!_added)
-            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), Loc.T("TrayIconAddFailed"));
+        if (_added)
+        {
+            if (_retryTimerActive)
+            {
+                KillTimer(_window, RetryTimerId);
+                _retryTimerActive = false;
+            }
+            if (_failureLogged) DiagnosticsLog.Write("Tray icon added after retry.");
+            _failureLogged = false;
+            return true;
+        }
+
+        var error = Marshal.GetLastWin32Error();
+        if (!_retryTimerActive)
+            _retryTimerActive = SetTimer(_window, RetryTimerId, RetryMilliseconds, IntPtr.Zero) != 0;
+        if (!_failureLogged)
+        {
+            _failureLogged = true;
+            DiagnosticsLog.Write($"Tray icon add failed (Win32 {error}); retrying={_retryTimerActive}.");
+        }
+        return false;
     }
 
     private NotifyIconData CreateData() => new()
@@ -77,12 +114,27 @@ internal sealed class TrayHost : IDisposable
 
     private IntPtr WindowProc(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam)
     {
-        if (hwnd == _window && message == _callbackMessage)
+        if (hwnd == _window)
         {
-            var notification = unchecked((uint)lParam.ToInt64());
-            if (notification is WmLButtonUp or WmLButtonDoubleClick) _showWindow();
-            else if (notification == WmRButtonUp) ShowMenu();
-            return IntPtr.Zero;
+            if (_taskbarCreatedMessage != 0 && message == _taskbarCreatedMessage)
+            {
+                // Explorer (re)created the taskbar: register the icon again.
+                _added = false;
+                _ = TryAdd();
+                return IntPtr.Zero;
+            }
+            if (message == WmTimer && wParam == (IntPtr)(nint)RetryTimerId)
+            {
+                _ = TryAdd();
+                return IntPtr.Zero;
+            }
+            if (message == _callbackMessage)
+            {
+                var notification = unchecked((uint)lParam.ToInt64());
+                if (notification is WmLButtonUp or WmLButtonDoubleClick) _showWindow();
+                else if (notification == WmRButtonUp) ShowMenu();
+                return IntPtr.Zero;
+            }
         }
         return CallWindowProc(_originalWindowProcedure, hwnd, message, wParam, lParam);
     }
@@ -110,6 +162,11 @@ internal sealed class TrayHost : IDisposable
 
     public void Dispose()
     {
+        if (_retryTimerActive)
+        {
+            KillTimer(_window, RetryTimerId);
+            _retryTimerActive = false;
+        }
         if (_added)
         {
             var data = CreateData();
@@ -146,6 +203,9 @@ internal sealed class TrayHost : IDisposable
     [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate IntPtr WindowProcedure(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool Shell_NotifyIconW(uint message, ref NotifyIconData data);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern uint RegisterWindowMessageW(string name);
+    [DllImport("user32.dll", SetLastError = true)] private static extern nuint SetTimer(IntPtr hwnd, nuint idEvent, uint elapse, IntPtr timerProc);
+    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool KillTimer(IntPtr hwnd, nuint idEvent);
     [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)] private static extern IntPtr SetWindowLongPtr(IntPtr hwnd, int index, IntPtr newValue);
     [DllImport("user32.dll")] private static extern IntPtr CallWindowProc(IntPtr previous, IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern IntPtr LoadImageW(IntPtr instance, string name, uint type, int width, int height, uint loadFlags);

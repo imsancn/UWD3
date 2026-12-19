@@ -12,7 +12,7 @@ internal sealed class BackgroundSession : IDisposable
 {
     private readonly DispatcherQueue _dispatcher;
     private readonly IntPtr _hostWindow;
-    private readonly TrayHost _tray;
+    private readonly TrayHost? _tray;
     private readonly ExplorerMonitor _monitor = new();
     private readonly Action _open;
     private bool _disposed;
@@ -26,6 +26,11 @@ internal sealed class BackgroundSession : IDisposable
             IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
         if (_hostWindow == IntPtr.Zero)
             throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+
+        // Start watching before registering the notification icon. At sign-in the
+        // taskbar (and Explorer itself) may still be initializing; a tray failure
+        // must never keep the watermark monitor from starting.
+        _monitor.Start();
         try
         {
             _tray = new TrayHost(_hostWindow,
@@ -33,12 +38,10 @@ internal sealed class BackgroundSession : IDisposable
                 () => _dispatcher.TryEnqueue(UninstallFromTray),
                 () => _dispatcher.TryEnqueue(Exit));
             _tray.Show();
-            _monitor.Start();
         }
-        catch
+        catch (Exception ex)
         {
-            DestroyWindow(_hostWindow);
-            throw;
+            DiagnosticsLog.Write($"Tray host setup failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 
@@ -70,7 +73,7 @@ internal sealed class BackgroundSession : IDisposable
         if (_disposed) return;
         _disposed = true;
         _monitor.Dispose();
-        _tray.Dispose();
+        _tray?.Dispose();
         if (_hostWindow != IntPtr.Zero) DestroyWindow(_hostWindow);
     }
 
