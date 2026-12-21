@@ -6,7 +6,6 @@ use uwd_core::specs::{self, WindowsSpecsInfo};
 use uwd_core::startup;
 use uwd_core::status::StatusReport;
 use uwd_core::{diagnostics, pe, MonitorCommand, MonitorHandle};
-use uwd_core::startup::load_language_preference;
 
 use windows_sys::Win32::Foundation::{
     COLORREF, GetLastError, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM,
@@ -327,6 +326,7 @@ struct AppState {
     scale: f32,
     fonts: Option<Fonts>,
     header_icon: *mut c_void,
+    window_small_icon: *mut c_void,
     tray_icon: *mut c_void,
     tray_added: bool,
     tray_retry_active: bool,
@@ -336,7 +336,7 @@ struct AppState {
     status: StatusReport,
     apply_enabled: bool,
     startup_enabled: bool,
-    specs: WindowsSpecsInfo,
+    specs: Option<WindowsSpecsInfo>,
     specs_expanded: bool,
     hover: Hot,
     pressing: Hot,
@@ -348,12 +348,12 @@ struct AppState {
 
 impl AppState {
     fn new(background: bool) -> Self {
-        load_language_preference();
         Self {
             hwnd: ptr::null_mut(),
             scale: 1.0,
             fonts: None,
             header_icon: ptr::null_mut(),
+            window_small_icon: ptr::null_mut(),
             tray_icon: ptr::null_mut(),
             tray_added: false,
             tray_retry_active: false,
@@ -363,7 +363,7 @@ impl AppState {
             status: StatusReport::starting(),
             apply_enabled: true,
             startup_enabled: startup::is_enabled(),
-            specs: specs::read(),
+            specs: None,
             specs_expanded: false,
             hover: Hot::None,
             pressing: Hot::None,
@@ -441,7 +441,45 @@ impl AppState {
         }
     }
 
+    /// Lazily creates GDI fonts, window icons and Windows specs the first time the
+    /// window is shown. Background sign-in starts skip all of this work.
+    fn ensure_window_ui(&mut self) {
+        let first_show = self.specs.is_none();
+        if self.fonts.is_none() {
+            self.rebuild_fonts();
+        }
+        if self.header_icon.is_null() {
+            self.header_icon = assets::load_icon(48);
+            if !self.header_icon.is_null() {
+                unsafe {
+                    SendMessageW(self.hwnd, WM_SETICON, ICON_BIG as WPARAM, self.header_icon as LPARAM);
+                }
+            }
+        }
+        if self.window_small_icon.is_null() {
+            self.window_small_icon = assets::load_icon(16);
+            if !self.window_small_icon.is_null() {
+                unsafe {
+                    SendMessageW(
+                        self.hwnd,
+                        WM_SETICON,
+                        ICON_SMALL as WPARAM,
+                        self.window_small_icon as LPARAM,
+                    );
+                }
+            }
+        }
+        if self.specs.is_none() {
+            self.specs = Some(specs::read());
+        }
+        self.set_window_title();
+        if first_show {
+            diagnostics::timing("window UI ready");
+        }
+    }
+
     fn show_window(&mut self) {
+        self.ensure_window_ui();
         let cmd = if unsafe { IsIconic(self.hwnd) } != 0 {
             SW_RESTORE
         } else {
@@ -466,8 +504,6 @@ impl AppState {
         self.hwnd = hwnd;
         let dpi = unsafe { GetDpiForWindow(hwnd) };
         self.scale = if dpi == 0 { 1.0 } else { dpi as f32 / 96.0 };
-        self.rebuild_fonts();
-        self.header_icon = assets::load_icon(48);
         self.tray_icon = assets::load_icon(32);
         self.taskbar_created_msg = {
             let name: Vec<u16> = "TaskbarCreated"
@@ -476,12 +512,12 @@ impl AppState {
                 .collect();
             unsafe { RegisterWindowMessageW(name.as_ptr()) }
         };
-        self.set_window_title();
         self.monitor = Some(MonitorHandle::spawn());
         unsafe {
             SetTimer(hwnd, TIMER_MONITOR, 150, None);
         }
         self.tray_add();
+        diagnostics::timing("resident init");
     }
 
     fn notify_data(&self, flags: u32) -> NOTIFYICONDATAW {
@@ -732,6 +768,9 @@ impl AppState {
     }
 
     fn paint(&mut self, hwnd: HWND) {
+        if self.fonts.is_none() || self.specs.is_none() {
+            self.ensure_window_ui();
+        }
         unsafe {
             let mut ps: PAINTSTRUCT = std::mem::zeroed();
             let hdc = BeginPaint(hwnd, &mut ps);
@@ -987,7 +1026,11 @@ impl AppState {
             C_INK,
             0,
         );
-        let summary = self.specs.summary().join(" · ");
+        let specs = self
+            .specs
+            .as_ref()
+            .expect("Windows specs are loaded before painting");
+        let summary = specs.summary().join(" · ");
         let summary_rect = RECT {
             left,
             top: l.specs_row.top + s(30.0),
@@ -1023,19 +1066,19 @@ impl AppState {
         }
         if self.specs_expanded {
             let rows = [
-                ("SpecEdition", self.specs.edition.clone()),
-                ("SpecVersion", self.specs.display_version.clone()),
-                ("SpecInstalled", self.specs.install_date.clone()),
-                ("SpecEvaluation", self.specs.evaluation_end_date.clone()),
-                ("SpecOsBuild", self.specs.os_build.clone()),
+                ("SpecEdition", specs.edition.clone()),
+                ("SpecVersion", specs.display_version.clone()),
+                ("SpecInstalled", specs.install_date.clone()),
+                ("SpecEvaluation", specs.evaluation_end_date.clone()),
+                ("SpecOsBuild", specs.os_build.clone()),
                 (
                     "SpecExperience",
-                    if self.specs.experience_pack_version.is_empty() {
+                    if specs.experience_pack_version.is_empty() {
                         "—".to_string()
                     } else {
                         loc::tf(
                             "FeatureExperiencePackName",
-                            &[&self.specs.experience_pack_version],
+                            &[&specs.experience_pack_version],
                         )
                     },
                 ),
@@ -1496,7 +1539,9 @@ unsafe extern "system" fn wndproc(
             let new_dpi = (wparam & 0xffff) as u32;
             if new_dpi > 0 {
                 state.scale = new_dpi as f32 / 96.0;
-                state.rebuild_fonts();
+                if state.fonts.is_some() {
+                    state.rebuild_fonts();
+                }
                 let w = (WINDOW_WIDTH_DIP * state.scale as f64).round() as i32;
                 let h = (state.desired_height_dip() * state.scale as f64).round() as i32;
                 let suggested = lparam as *const RECT;
@@ -1555,24 +1600,17 @@ pub fn run(background: bool) -> i32 {
             if background { "background" } else { "window" },
             std::env::current_exe().ok()
         ));
-        load_language_preference();
         let hinstance = GetModuleHandleW(ptr::null());
         let class_name: Vec<u16> = "Uwd3Window"
             .encode_utf16()
             .chain(std::iter::once(0))
             .collect();
         let hcursor = LoadCursorW(ptr::null_mut(), 32512u16 as *const u16);
-        // Taskbar / Alt+Tab icons come from the window class and WM_SETICON;
-        // the tray icon alone is not enough for the taskbar button.
-        let app_icon_big = assets::load_icon(48);
-        let app_icon_small = assets::load_icon(16);
         let mut wc: WNDCLASSEXW = std::mem::zeroed();
         wc.cbSize = std::mem::size_of::<WNDCLASSEXW>() as u32;
         wc.style = 0x0002 | 0x0001; // CS_HREDRAW | CS_VREDRAW
         wc.lpfnWndProc = Some(wndproc);
         wc.hInstance = hinstance;
-        wc.hIcon = app_icon_big;
-        wc.hIconSm = app_icon_small;
         wc.hCursor = hcursor;
         wc.lpszClassName = class_name.as_ptr();
         RegisterClassExW(&wc);
@@ -1624,9 +1662,9 @@ pub fn run(background: bool) -> i32 {
             MessageBoxW(ptr::null_mut(), text.as_ptr(), caption.as_ptr(), 0x10);
             return 1;
         }
-        SendMessageW(hwnd, WM_SETICON, ICON_BIG as WPARAM, app_icon_big as LPARAM);
-        SendMessageW(hwnd, WM_SETICON, ICON_SMALL as WPARAM, app_icon_small as LPARAM);
         if !background {
+            let state_ref = &mut *state_ptr;
+            state_ref.ensure_window_ui();
             ShowWindow(hwnd, SW_SHOW);
             UpdateWindow(hwnd);
             SetForegroundWindow(hwnd);
@@ -1647,11 +1685,11 @@ pub fn run(background: bool) -> i32 {
         if let Some(fonts) = state.fonts.take() {
             fonts.destroy();
         }
-        if !app_icon_big.is_null() {
-            DestroyIcon(app_icon_big);
+        if !state.header_icon.is_null() {
+            DestroyIcon(state.header_icon);
         }
-        if !app_icon_small.is_null() {
-            DestroyIcon(app_icon_small);
+        if !state.window_small_icon.is_null() {
+            DestroyIcon(state.window_small_icon);
         }
         0
     }

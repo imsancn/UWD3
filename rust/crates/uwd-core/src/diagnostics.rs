@@ -1,7 +1,8 @@
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
+use std::time::Instant;
 
 use windows_sys::Win32::System::SystemInformation::GetLocalTime;
 
@@ -9,6 +10,18 @@ use crate::winutil::data_dir;
 
 const MAX_BYTES: u64 = 256 * 1024;
 static GATE: Mutex<()> = Mutex::new(());
+static START: OnceLock<Instant> = OnceLock::new();
+
+/// Marks process start; call as early as possible in main().
+pub fn start_timing() {
+    let _ = START.get_or_init(Instant::now);
+}
+
+/// Writes an elapsed-time marker (milliseconds since process start).
+pub fn timing(label: &str) {
+    let elapsed = START.get_or_init(Instant::now).elapsed().as_millis();
+    write(&format!("Timing {label}: +{elapsed} ms"));
+}
 
 pub fn log_path() -> PathBuf {
     data_dir().join("logs").join("uwd-2.0.log")

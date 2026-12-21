@@ -211,8 +211,9 @@ impl Worker {
         self.emit(StatusReport::watching());
         let mut last_pid: u32 = 0;
         let mut needs_retry = false;
-        let mut retry_after = Instant::now();
+        let mut retry_attempt: u32 = 0;
         let mut waiting_logged = false;
+        let mut waiting_since = Instant::now();
 
         loop {
             let flow = self.drain_commands();
@@ -223,9 +224,17 @@ impl Worker {
                 None => {
                     if !waiting_logged {
                         waiting_logged = true;
+                        waiting_since = Instant::now();
                         diagnostics::write("Shell desktop (Explorer) is not available yet; waiting.");
                     }
-                    let flow = self.sleep_checked(Duration::from_secs(2));
+                    // Poll quickly right after sign-in while Explorer is still starting,
+                    // then relax to a 1 s idle check.
+                    let delay = if waiting_since.elapsed() < Duration::from_secs(10) {
+                        Duration::from_millis(250)
+                    } else {
+                        Duration::from_secs(1)
+                    };
+                    let flow = self.sleep_checked(delay);
                     if !matches!(flow, Flow::Continue) {
                         return flow;
                     }
@@ -234,15 +243,27 @@ impl Worker {
                 }
                 Some(pid) => {
                     waiting_logged = false;
-                    if pid != last_pid || (needs_retry && Instant::now() >= retry_after) {
+                    if pid != last_pid || needs_retry {
                         last_pid = pid;
                         self.emit(StatusReport::explorer_restarted(pid));
                         let result = patcher::apply(pid);
                         self.emit(result.clone());
-                        needs_retry = !result.is_applied();
-                        retry_after = Instant::now() + Duration::from_secs(30);
-                        if needs_retry {
-                            let flow = self.sleep_checked(Duration::from_secs(30));
+                        if result.is_applied() {
+                            diagnostics::timing("watermark ready");
+                            needs_retry = false;
+                            retry_attempt = 0;
+                        } else {
+                            needs_retry = true;
+                            let delay_ms: u64 = match result.kind {
+                                // Transient Explorer/startup races: retry very quickly.
+                                StatusKind::ExplorerExited
+                                | StatusKind::ExplorerNotRunning
+                                | StatusKind::Shell32Missing => 500,
+                                // Network/symbol failures at sign-in: short exponential backoff.
+                                _ => (2_000u64 << retry_attempt.min(4)).min(30_000),
+                            };
+                            retry_attempt = retry_attempt.saturating_add(1);
+                            let flow = self.sleep_checked(Duration::from_millis(delay_ms));
                             if !matches!(flow, Flow::Continue) {
                                 return flow;
                             }

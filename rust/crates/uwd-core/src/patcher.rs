@@ -116,35 +116,41 @@ fn resolve_watermark_rva() -> Result<(u32, String), String> {
     }
 
     let machine = pe::machine_for_current_arch();
-    let bytes = fs::read(&image_path).map_err(|e| e.to_string())?;
-    let identity = pe::try_read_identity(&bytes, machine);
 
-    if let Some((timestamp, image_size)) = identity {
-        if let Some(saved) = load_saved_resolution() {
-            if saved.image_path.eq_ignore_ascii_case(&image_text)
-                && saved.length == file_len as i64
-                && saved.last_write_utc_ticks == write_ticks as i64
-                && saved.timestamp == timestamp
-                && saved.image_size == image_size
-                && pe::validate_resolved_rva(&bytes, machine, saved.rva, saved.function_size)
-            {
-                diagnostics::write(&format!(
-                    "Using saved watermark resolution 0x{:X} ({}).",
-                    saved.rva, saved.resolution
-                ));
-                let rva = saved.rva as u32;
-                *cache = Some(CachedResolution {
-                    image_path: image_text,
-                    length: file_len,
-                    last_write_ticks: write_ticks,
-                    rva,
-                    resolution: saved.resolution.clone(),
-                });
-                return Ok((rva, saved.resolution));
-            }
+    // Fast path: validate the saved resolution by reading only the PE header and
+    // the exception directory (~300 KB instead of the whole ~8 MB shell32.dll).
+    if let Some(saved) = load_saved_resolution() {
+        if saved.image_path.eq_ignore_ascii_case(&image_text)
+            && saved.length == file_len as i64
+            && saved.last_write_utc_ticks == write_ticks as i64
+            && pe::validate_saved_resolution_file(
+                &image_path,
+                machine,
+                saved.timestamp,
+                saved.image_size,
+                saved.rva,
+                saved.function_size,
+            )
+        {
+            diagnostics::write(&format!(
+                "Using saved watermark resolution 0x{:X} ({}).",
+                saved.rva, saved.resolution
+            ));
+            let rva = saved.rva as u32;
+            *cache = Some(CachedResolution {
+                image_path: image_text,
+                length: file_len,
+                last_write_ticks: write_ticks,
+                rva,
+                resolution: saved.resolution.clone(),
+            });
+            return Ok((rva, saved.resolution));
         }
     }
 
+    // Resolution cache missed or no longer valid: read the full image for PDB matching.
+    let bytes = fs::read(&image_path).map_err(|e| e.to_string())?;
+    let identity = pe::try_read_identity(&bytes, machine);
     let outcome = resolver::try_resolve(&image_path, &bytes, machine);
     if let Some(match_info) = outcome.resolved {
         diagnostics::write(&format!(
@@ -416,15 +422,11 @@ pub fn restore(process_id: u32) -> StatusReport {
         Err(err) => return StatusReport::restore_failed(err),
     };
     let patch = patch_bytes();
-    let image = match fs::read(shell32_path()) {
+    // Read only the few original bytes at the routine instead of the whole DLL.
+    let original = match pe::read_original_bytes_at_rva_file(&shell32_path(), rva, patch.len()) {
         Ok(bytes) => bytes,
-        Err(err) => return StatusReport::restore_failed(err.to_string()),
-    };
-    let file_offset = match pe::rva_to_file_offset_for_restore(&image, rva, patch.len()) {
-        Ok(offset) => offset,
         Err(err) => return StatusReport::restore_failed(err),
     };
-    let original = image[file_offset..file_offset + patch.len()].to_vec();
     let Some(address) = base.checked_add(rva as u64) else {
         return StatusReport::restore_failed(loc::t("PatcherRestoreRvaOutOfRange").to_string());
     };

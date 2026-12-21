@@ -1,4 +1,7 @@
 use std::collections::HashMap;
+use std::fs::File;
+use std::io::{Read, Seek, SeekFrom};
+use std::path::Path;
 
 use crate::i18n as loc;
 
@@ -446,6 +449,186 @@ pub fn find_validated_match(
             function_size: 0,
         }),
     }
+}
+
+
+// ---- File-backed helpers (avoid reading the whole 8 MB shell32.dll on startup) ----
+
+#[derive(Clone, Debug)]
+pub struct FileImageHeader {
+    pub machine: u16,
+    pub timestamp: u32,
+    pub image_size: u32,
+    pub exception_rva: u32,
+    pub exception_size: u32,
+    pub sections: Vec<Section>,
+}
+
+fn read_header_from_file(file: &mut File) -> Result<FileImageHeader, String> {
+    let mut prefix = [0u8; 0x40];
+    file.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
+    file.read_exact(&mut prefix).map_err(|e| e.to_string())?;
+    if prefix[0] != b'M' || prefix[1] != b'Z' {
+        return Err(loc::t("ResolverInvalidPeFile").to_string());
+    }
+    let pe = rd_i32(&prefix, 0x3c).ok_or_else(|| loc::t("ResolverInvalidPeHeader").to_string())?;
+    if pe < 0 {
+        return Err(loc::t("ResolverInvalidPeHeader").to_string());
+    }
+    let pe = pe as usize;
+    let fixed_end = (pe + 24).max(0x40);
+    file.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
+    let mut fixed = vec![0u8; fixed_end];
+    file.read_exact(&mut fixed).map_err(|e| e.to_string())?;
+    let optional_size = rd_u16(&fixed, pe + 20)
+        .ok_or_else(|| loc::t("ResolverInvalidPeHeader").to_string())? as usize;
+    let section_count = rd_u16(&fixed, pe + 6)
+        .ok_or_else(|| loc::t("ResolverInvalidPeHeader").to_string())? as usize;
+    let header_end = pe + 24 + optional_size + section_count * 40;
+    let mut header = vec![0u8; header_end];
+    file.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
+    file.read_exact(&mut header).map_err(|e| e.to_string())?;
+    let parsed = parse_image(&header)?;
+    Ok(FileImageHeader {
+        machine: parsed.machine,
+        timestamp: parsed.timestamp,
+        image_size: parsed.image_size,
+        exception_rva: parsed.exception_rva,
+        exception_size: parsed.exception_size,
+        sections: parsed.sections.clone(),
+    })
+}
+
+pub fn read_image_header(path: &Path) -> Result<FileImageHeader, String> {
+    let mut file = File::open(path).map_err(|e| e.to_string())?;
+    read_header_from_file(&mut file)
+}
+
+fn read_file_at(file: &mut File, offset: u64, buffer: &mut [u8]) -> bool {
+    if file.seek(SeekFrom::Start(offset)).is_err() {
+        return false;
+    }
+    file.read_exact(buffer).is_ok()
+}
+
+fn validate_rva_in_header(
+    file: &mut File,
+    header: &FileImageHeader,
+    expected_machine: u16,
+    rva: u64,
+    function_size: u32,
+) -> bool {
+    if rva > u32::MAX as u64 || header.machine != expected_machine {
+        return false;
+    }
+    let rva = rva as u32;
+    let Some(table_offset) = rva_to_offset(&header.sections, header.exception_rva) else {
+        return false;
+    };
+    let table_size = header.exception_size as usize;
+    if table_size == 0 || table_size > 16 * 1024 * 1024 {
+        return false;
+    }
+    let mut table = vec![0u8; table_size];
+    if !read_file_at(file, table_offset as u64, &mut table) {
+        return false;
+    }
+    match header.machine {
+        MACHINE_X64 => {
+            let mut off = 0usize;
+            while off + 12 <= table.len() {
+                let start = rd_u32(&table, off).unwrap_or(0);
+                let end = rd_u32(&table, off + 4).unwrap_or(0);
+                if start == rva && end > start {
+                    let size = end - start;
+                    return function_size == 0 || size == function_size;
+                }
+                off += 12;
+            }
+            false
+        }
+        MACHINE_ARM64 => {
+            let mut off = 0usize;
+            while off + 8 <= table.len() {
+                let start = rd_u32(&table, off).unwrap_or(0);
+                if start == rva {
+                    let unwind = rd_u32(&table, off + 4).unwrap_or(0);
+                    let flag = unwind & 3;
+                    let size = if flag == 1 || flag == 2 {
+                        ((unwind >> 2) & 0x7ff) * 4
+                    } else if flag == 0 {
+                        let Some(xdata) = rva_to_offset(&header.sections, unwind) else {
+                            return false;
+                        };
+                        let mut raw = [0u8; 4];
+                        if !read_file_at(file, xdata as u64, &mut raw) {
+                            return false;
+                        }
+                        (u32::from_le_bytes(raw) & 0x3ffff) * 4
+                    } else {
+                        return false;
+                    };
+                    return size != 0 && (function_size == 0 || size == function_size);
+                }
+                off += 8;
+            }
+            false
+        }
+        _ => false,
+    }
+}
+
+/// Fast path for a saved resolution: opens the DLL once, checks the PE stamp and
+/// validates the function entry from the exception directory (~300 KB read).
+pub fn validate_saved_resolution_file(
+    path: &Path,
+    expected_machine: u16,
+    expected_timestamp: u32,
+    expected_image_size: u32,
+    rva: u64,
+    function_size: u32,
+) -> bool {
+    let Ok(mut file) = File::open(path) else {
+        return false;
+    };
+    let Ok(header) = read_header_from_file(&mut file) else {
+        return false;
+    };
+    if header.machine != expected_machine
+        || header.timestamp != expected_timestamp
+        || header.image_size != expected_image_size
+    {
+        return false;
+    }
+    validate_rva_in_header(&mut file, &header, expected_machine, rva, function_size)
+}
+
+/// Reads only the PE header + `[rva, rva + length)` from the on-disk image.
+pub fn read_original_bytes_at_rva_file(
+    path: &Path,
+    rva: u32,
+    length: usize,
+) -> Result<Vec<u8>, String> {
+    let mut file = File::open(path).map_err(|e| e.to_string())?;
+    let header = read_header_from_file(&mut file)?;
+    let bad = || loc::t("PatcherRestoreRvaOutOfRange").to_string();
+    for section in &header.sections {
+        let span = section.virtual_size.max(section.raw_size);
+        if rva < section.rva || rva - section.rva >= span {
+            continue;
+        }
+        let delta = rva - section.rva;
+        if delta >= section.raw_size {
+            return Err(bad());
+        }
+        let offset = section.raw_offset as u64 + delta as u64;
+        let mut data = vec![0u8; length];
+        if !read_file_at(&mut file, offset, &mut data) {
+            return Err(bad());
+        }
+        return Ok(data);
+    }
+    Err(bad())
 }
 
 #[cfg(test)]
