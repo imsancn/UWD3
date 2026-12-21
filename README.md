@@ -15,9 +15,9 @@ Universal Watermark Disabler 3（UWD3）用于在当前用户的资源管理器�
 
 *效果对比：打开 **移除桌面水印** 后，桌面右下角的 Insider Preview 评估副本水印立即消失，资源管理器无需重启。*
 
-![UWD3 在 Windows 11 Insider 版本 29728 上运行](Assets/UWD3-Screenshot.png)
+![UWD3 2.1.0 主界面（Windows 11 Insider 版本 29728）](Assets/UWD3-Screenshot.png)
 
-*UWD3 主界面（Windows 11 Insider Preview 版本 29728）。*
+*UWD3 2.1.0 主界面：已移除桌面水印、登录自启动与 Windows 规格（Windows 11 专业版 Insider Preview 29728.1002）。*
 
 ## 下载与运行
 

@@ -15,9 +15,9 @@ Universal Watermark Disabler 3 (UWD3) hides the Windows Insider Preview desktop 
 
 *Turning on **Remove desktop watermark** clears the bottom-right Insider Preview evaluation watermark live, without restarting Explorer.*
 
-![UWD3 running on Windows 11 Insider build 29728](Assets/UWD3-Screenshot.png)
+![UWD3 2.1.0 main window on Windows 11 Insider build 29728](Assets/UWD3-Screenshot.png)
 
-*UWD3 main window (Windows 11 Insider Preview build 29728).*
+*UWD3 2.1.0 main window: watermark removed, sign-in startup and Windows specifications (Windows 11 Pro Insider Preview 29728.1002).*
 
 ## Download and run
 
