@@ -362,7 +362,7 @@ impl AppState {
             monitor: None,
             status: StatusReport::starting(),
             apply_enabled: true,
-            startup_enabled: startup::is_enabled(),
+            startup_enabled: false,
             specs: None,
             specs_expanded: false,
             hover: Hot::None,
@@ -472,10 +472,13 @@ impl AppState {
         if self.specs.is_none() {
             self.specs = Some(specs::read());
         }
-        self.set_window_title();
         if first_show {
+            // Querying the logon task via COM is only needed when the window
+            // is actually shown; background sign-in starts skip it.
+            self.startup_enabled = startup::is_enabled();
             diagnostics::timing("window UI ready");
         }
+        self.set_window_title();
     }
 
     fn show_window(&mut self) {

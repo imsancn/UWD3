@@ -2,6 +2,10 @@
 [Bb]in/
 [Oo]bj/
 
+# Rust CLI source lives under src/bin; keep it tracked despite the C# bin rule.
+!rust/crates/uwd-app/src/bin/
+!rust/crates/uwd-app/src/bin/*.rs
+
 # Track curated artifacts (release/design/qa); ignore transient publish dirs.
 artifacts/*
 !artifacts/release/

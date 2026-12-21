@@ -11,6 +11,7 @@ pub mod resolver;
 pub mod specs;
 pub mod startup;
 pub mod status;
+pub mod task;
 pub mod winutil;
 
 pub use monitor::{MonitorCommand, MonitorEvent, MonitorHandle};

@@ -2,7 +2,7 @@
 
 English | [简体中文](README.zh-CN.md)
 
-> **Version 2.1 (Rust rewrite, in development):** the native Rust implementation lives in [`rust/`](rust/README.md) on the `rust-2.0` branch.
+> **Version 2.2 (Rust rewrite, in development):** the native Rust implementation lives in [`rust/`](rust/README.md) on the `rust-2.0` branch.
 
 <img src="Assets/UWD3Icon.png" alt="Universal Watermark Disabler 3 (UWD3) icon" width="420" />
 

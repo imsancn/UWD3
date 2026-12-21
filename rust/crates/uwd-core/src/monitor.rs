@@ -227,10 +227,11 @@ impl Worker {
                         waiting_since = Instant::now();
                         diagnostics::write("Shell desktop (Explorer) is not available yet; waiting.");
                     }
-                    // Poll quickly right after sign-in while Explorer is still starting,
-                    // then relax to a 1 s idle check.
-                    let delay = if waiting_since.elapsed() < Duration::from_secs(10) {
-                        Duration::from_millis(250)
+                    // Poll very quickly right after sign-in while Explorer is
+                    // still starting so the watermark is patched as soon as the
+                    // shell window appears, then relax to a 1 s idle check.
+                    let delay = if waiting_since.elapsed() < Duration::from_secs(20) {
+                        Duration::from_millis(50)
                     } else {
                         Duration::from_secs(1)
                     };
@@ -255,10 +256,13 @@ impl Worker {
                         } else {
                             needs_retry = true;
                             let delay_ms: u64 = match result.kind {
-                                // Transient Explorer/startup races: retry very quickly.
+                                // Transient Explorer/startup races: retry every 100 ms
+                                // while the shell is coming up, then relax to 500 ms.
                                 StatusKind::ExplorerExited
                                 | StatusKind::ExplorerNotRunning
-                                | StatusKind::Shell32Missing => 500,
+                                | StatusKind::Shell32Missing => {
+                                    if retry_attempt < 20 { 100 } else { 500 }
+                                }
                                 // Network/symbol failures at sign-in: short exponential backoff.
                                 _ => (2_000u64 << retry_attempt.min(4)).min(30_000),
                             };
