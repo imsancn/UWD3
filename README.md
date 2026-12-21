@@ -2,8 +2,6 @@
 
 简体中文 | [English](README.en.md)
 
-<img src="Assets/UWD3Icon.png" alt="Universal Watermark Disabler 3 (UWD3) 图标" width="420" />
-
 Universal Watermark Disabler 3（UWD3）用于在当前用户的资源管理器（Explorer）进程运行期间隐藏 Windows Insider 预览版桌面水印。**2.1.0** 是使用 **Rust + 原生 Win32** 重写的版本：单个便携 exe 约 666 KiB，免安装、免运行时（不需要 .NET、WinUI 或 WebView），内存占用约 3.5 MB。
 
 - 详细技术文档：[`rust/README.md`](rust/README.md)

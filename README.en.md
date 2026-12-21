@@ -2,8 +2,6 @@
 
 [简体中文](README.md) | English
 
-<img src="Assets/UWD3Icon.png" alt="Universal Watermark Disabler 3 (UWD3) icon" width="420" />
-
 Universal Watermark Disabler 3 (UWD3) hides the Windows Insider Preview desktop watermark while the current user's Explorer process is running. **Version 2.1.0** is a **Rust + native Win32** rewrite: a single portable exe of about 666 KiB with no installer and no runtime dependencies (no .NET, WinUI or WebView), using about 3.5 MB of private memory.
 
 - Technical documentation: [`rust/README.md`](rust/README.md)
