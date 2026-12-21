@@ -2,6 +2,7 @@ pub mod diagnostics;
 pub mod dynlib;
 pub mod http;
 pub mod i18n;
+pub mod instance;
 pub mod monitor;
 pub mod patcher;
 pub mod pe;

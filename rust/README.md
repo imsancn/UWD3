@@ -1,8 +1,20 @@
-# UWD3 2.0 — Rust 原生实现
+# UWD3 2.1 — Rust 原生实现
 
-这是 Universal Watermark Disabler 3（UWD3）的 **2.0 版本**，使用 Rust 重写，目标是摆脱 .NET / WinUI 3 运行时，把单文件体积压到 1 MB 以内并显著降低内存占用。开发分支：`rust-2.0`。
+这是 Universal Watermark Disabler 3（UWD3）的 **2.1 版本**，2.x 系列使用 Rust 重写，目标是摆脱 .NET / WinUI 3 运行时，把单文件体积压到 1 MB 以内并显著降低内存占用。开发分支：`rust-2.0`。
 
-## 当前状态（2.0.0 开发中）
+## 当前状态（2.1.0）
+
+### 2.1.0 更新
+
+- **版本号升级**：工作区 / 界面左上角 / 文件属性 `FileVersion` 统一为 **2.1.0**（`2.1.0.0`），便携版文件名 `UWD3-2.1.0-win-x64.exe`。
+- **启动新实例时自动结束旧实例**：新进程创建自己的窗口前会扫描已有实例——Rust 2.x 按窗口类 `Uwd3Window` 识别（改名后的便携副本也能识别），1.x / 早期版本按进程名 `UWD3.exe`、`UWD3-*.exe` 识别。
+  - 先向旧实例窗口发送私有退出消息 `WM_APP + 40`，旧实例（2.1.0 起）据此清理托盘图标、停止监视线程并正常退出；
+  - 最多等待 1.5 秒，旧实例仍未退出（例如不认识该消息的 2.0.0 或 1.x）则强制结束；
+  - 没有旧实例时该步骤立即返回，不影响正常启动速度。
+- **实测接管行为**：
+  - 全新启动（无旧实例）：后台约 30–76 ms 水印就绪，可见窗口约 100 ms 内就绪；
+  - 启动 2.1.0 接管正在运行的 2.0.0：旧进程不响应退出消息，1.5 秒后被强制结束，新实例随后正常就绪；
+  - 启动 2.1.0 接管正在运行的 2.1.0：旧进程收到退出消息后约 6 ms 干净退出（日志 `exited cleanly`），仅保留新进程与一个托盘图标。
 
 ### 已实现
 
@@ -17,6 +29,7 @@
 - **原生 Win32 界面**：GDI 双缓冲自绘，沿用 1.x 视觉设计（深色 Masthead、状态 Hero 卡片、开关、可折叠 Windows 规格、页脚语言选择器），支持 175% 等高分屏 DPI 缩放；任务栏/窗口使用内嵌 `UWD3.ico` 图标，页脚引用作者与项目链接可点击（默认浏览器打开）
 - **系统托盘**：左键打开窗口、右键菜单（打开 / 退出）、`TaskbarCreated` 自动重建图标、登录阶段失败重试；关闭窗口仅隐藏到托盘
 - **后台模式**：`--background` 不显示窗口，仅托盘 + 监视线程
+- **单实例接管**：启动新实例前自动结束仍在运行的旧实例（先请求干净退出，1.5 秒超时后强制结束），避免重复托盘图标与多份监视进程
 - **设置与本地化**：跟随系统 / English / 简体中文，注册表 `HKCU\Software\XZDDev\UWD3` 持久化；登录启动（`Run` 键 `UWD3` + `--background`）与路径同步
 - **Windows 规格**：版本、版本号、安装日期、评估到期日期、OS Build、架构/角色（与 1.x 一致）
 - **诊断日志**：`%LOCALAPPDATA%\UWD3\logs\uwd-2.0.log`
@@ -33,7 +46,7 @@
 
 ```
 rust/
-├─ Cargo.toml                 # workspace，版本 2.0.0，体积优化 release profile
+├─ Cargo.toml                 # workspace，版本 2.1.0，体积优化 release profile
 ├─ Cargo.lock
 └─ crates/
    ├─ uwd-core/               # 可复用工具箱底座
@@ -49,6 +62,7 @@ rust/
    │     ├─ status.rs         # 状态模型
    │     ├─ i18n.rs           # 中英文表
    │     ├─ diagnostics.rs    # 日志
+   │     ├─ instance.rs       # 单实例接管：结束旧实例（干净退出 / 强制结束）
    │     ├─ dynlib.rs         # 动态加载 version/winbrand 等系统 DLL
    │     └─ winutil.rs        # 路径 / 宽字符串工具
    └─ uwd-app/
@@ -73,8 +87,8 @@ cargo build --release
 
 | 文件 | 大小（实测） | 说明 |
 | --- | ---: | --- |
-| `target/release/uwd.exe` | **585,216 字节（约 572 KB）** | 主程序，无运行时依赖，可自由改名 |
-| `target/release/uwd-cli.exe` | **448,000 字节（约 438 KB）** | 控制台工具（解析/修补/诊断） |
+| `target/release/uwd.exe` | **592,384 字节（约 579 KB）** | 主程序，无运行时依赖，可自由改名 |
+| `target/release/uwd-cli.exe` | **449,536 字节（约 439 KB）** | 控制台工具（解析/修补/诊断） |
 
 `[profile.release]` 启用了 `opt-level = "z"`、`lto = "fat"`、`codegen-units = 1`、`panic = "abort"`、`strip = true`。
 
@@ -87,16 +101,16 @@ python scripts/package-portable.py
 
 脚本会先执行 `cargo build --release --bin uwd`，然后向 PE 注入 `.rsrc` 资源段：
 - `RT_GROUP_ICON` / `RT_ICON`：内嵌 `Assets/UWD3.ico` 的全部 7 个尺寸（16–256 px），资源管理器、任务栏、快捷方式与 Alt+Tab 均显示 UWD3 图标
-- `VS_VERSION_INFO`：`ProductName` = Universal Watermark Disabler 3、`FileVersion` = 2.0.0.0、`CompanyName` = imsancn、`LegalCopyright` = AGPL-3.0 · UWD3 by @imsancn 等文件属性
+- `VS_VERSION_INFO`：`ProductName` = Universal Watermark Disabler 3、`FileVersion` = 2.1.0.0、`CompanyName` = imsancn、`LegalCopyright` = AGPL-3.0 · UWD3 by @imsancn 等文件属性
 
 输出：
 
 | 文件 | 大小（实测） | 说明 |
 | --- | ---: | --- |
-| `rust/dist/UWD3-2.0.0-win-x64.exe` | **668,672 字节（653.0 KiB）** | 单个 exe，免安装、免运行时、可自由改名/移动 |
+| `rust/dist/UWD3-2.1.0-win-x64.exe` | **671,232 字节（655.5 KiB）** | 单个 exe，免安装、免运行时、可自由改名/移动 |
 | `rust/dist/SHA256SUMS.txt` | — | 对应 SHA-256 校验值 |
 
-实测：仅复制该 exe 到空目录即可运行；窗口、任务栏与托盘图标、页脚超链接、开关与规格展开均正常；文件属性版本信息与图标可被系统正确读取。运行时只依赖 Windows 系统 DLL（KERNEL32/USER32/GDI32/SHELL32/ADVAPI32/WINHTTP/dbghelp/ntdll/msvcrt 及 api-ms-win-core-synch/bcryptprimitives），不需要 .NET、VC++ 运行库或 WebView。
+实测：仅复制该 exe 到空目录即可运行；窗口（左上角显示 `v2.1.0`）、任务栏与托盘图标、页脚超链接、开关与规格展开均正常；文件属性版本信息与图标可被系统正确读取。运行时只依赖 Windows 系统 DLL（KERNEL32/USER32/GDI32/SHELL32/ADVAPI32/WINHTTP/dbghelp/ntdll/msvcrt 及 api-ms-win-core-synch/bcryptprimitives），不需要 .NET、VC++ 运行库或 WebView。
 
 > 说明：开发过程中尝试过 Inno Setup 安装包方案，按用户最新要求改为只交付免安装独立 exe；安装器/卸载器仍保留在后续路线图中。
 
@@ -129,6 +143,8 @@ python scripts/package-portable.py
 .\target\release\uwd.exe --no-startup   # 开发/测试：不写入登录启动注册表
 ```
 
+> 如果已有 UWD3 实例在运行（包括改名后的 2.x 便携版或 1.x），直接启动新实例即可：新实例会自动结束旧实例后接管，无需先手动退出。
+
 CLI 工具：
 
 ```powershell
@@ -144,9 +160,9 @@ uwd-cli net <url> # WinHTTP 下载诊断
 
 在 Windows 11 Pro Insider Preview 29728.1002（x64，200% 缩放）上的 Release 构建：
 
-| 指标 | 1.2.0（C# / WinUI 3） | 2.0（Rust / Win32） |
+| 指标 | 1.2.0（C# / WinUI 3） | 2.1（Rust / Win32） |
 | --- | ---: | ---: |
-| 单文件体积 | 67.5 MB（精简后） | **0.57 MB** |
+| 单文件体积 | 67.5 MB（精简后） | **0.58 MB** |
 | 可见窗口工作集 | 约 210 MB | 约 20 MB（大部分为共享系统 DLL） |
 | 可见窗口私有内存 | 约 125 MB | **约 3.5 MB** |
 | 后台模式工作集 / 私有内存 | — | 约 15.5 MB / **约 3.0 MB** |
@@ -156,6 +172,6 @@ uwd-cli net <url> # WinHTTP 下载诊断
 
 ## 兼容性说明
 
-- 继续使用 `%LOCALAPPDATA%\UWD3\` 与 `HKCU\Software\XZDDev\UWD3`，可与 1.x 共享符号缓存、解析缓存和设置；日志单独写入 `logs\uwd-2.0.log`。
+- 继续使用 `%LOCALAPPDATA%\UWD3\` 与 `HKCU\Software\XZDDev\UWD3`，可与 1.x 共享符号缓存、解析缓存和设置；日志仍写入 `logs\uwd-2.0.log`（保持路径兼容）。
 - 与 1.x 不同，`uwd.exe` 不依赖 WinUI PRI 资源文件，重命名 exe 不会导致启动失败。
 - 仍有 x64 与 ARM64 两套目标，按本机 Rust target 编译；不支持 x86。

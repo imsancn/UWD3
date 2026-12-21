@@ -1559,6 +1559,13 @@ unsafe extern "system" fn wndproc(
             state.hide_to_tray();
             0
         }
+        uwd_core::instance::WM_APP_QUIT => {
+            // A newly launched instance takes over: exit cleanly so the tray
+            // icon is removed and the monitor thread stops.
+            state.exiting = true;
+            DestroyWindow(hwnd);
+            0
+        }
         WM_DESTROY => {
             if let Some(monitor) = state.monitor.take() {
                 monitor.send(MonitorCommand::Shutdown);

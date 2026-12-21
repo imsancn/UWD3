@@ -2,7 +2,7 @@
 
 简体中文 | [English](README.md)
 
-> **2.0 版本（Rust 重写，开发中）：** 原生 Rust 实现位于 [`rust/`](rust/README.md)，开发分支 `rust-2.0`。
+> **2.1 版本（Rust 重写，开发中）：** 原生 Rust 实现位于 [`rust/`](rust/README.md)，开发分支 `rust-2.0`。
 
 <img src="Assets/UWD3Icon.png" alt="Universal Watermark Disabler 3 (UWD3) 图标" width="420" />
 
