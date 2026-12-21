@@ -1,143 +1,98 @@
-# Universal Watermark Disabler 3 (UWD3)
+# Universal Watermark Disabler 3 (UWD3) 2.1.0
 
-English | [简体中文](README.zh-CN.md)
+简体中文 | [English](README.en.md)
 
-> **Version 2.1 (Rust rewrite, in development):** the native Rust implementation lives in [`rust/`](rust/README.md) on the `rust-2.0` branch.
+<img src="Assets/UWD3Icon.png" alt="Universal Watermark Disabler 3 (UWD3) 图标" width="420" />
 
-<img src="Assets/UWD3Icon.png" alt="Universal Watermark Disabler 3 (UWD3) icon" width="420" />
+Universal Watermark Disabler 3（UWD3）用于在当前用户的资源管理器（Explorer）进程运行期间隐藏 Windows Insider 预览版桌面水印。**2.1.0** 是使用 **Rust + 原生 Win32** 重写的版本：单个便携 exe 约 666 KiB，免安装、免运行时（不需要 .NET、WinUI 或 WebView），内存占用约 3.5 MB。
 
-Universal Watermark Disabler 3 (UWD3) is the third generation of the Universal Watermark Disabler series. It is a WinUI 3 utility for keeping the Windows Insider build watermark hidden while the current user's Explorer process is running. It resolves the watermark routine from the installed `shell32.dll` PDB and, when Microsoft has not published that symbol for the current build, validates a match from a nearby Insider PDB. It patches the live `explorer.exe` process and watches for Explorer restarts so it can apply the change again. It can also start silently in the notification area when you sign in.
+- 详细技术文档：[`rust/README.md`](rust/README.md)
+- 更新日志：[`rust/CHANGELOG.md`](rust/CHANGELOG.md)
 
-## Effect and screenshots
+## 效果图与界面截图
 
-![Before and after: the Insider Preview evaluation watermark is removed from the desktop](Assets/UWD3-Effect.png)
+![移除前 / 移除后：桌面右下角的 Insider Preview 评估副本水印消失](Assets/UWD3-Effect.png)
 
-*Before / after: turning on **Remove desktop watermark** clears the bottom-right Insider Preview evaluation watermark live, without restarting Explorer.*
+*效果对比：打开 **移除桌面水印** 后，桌面右下角的 Insider Preview 评估副本水印立即消失，资源管理器无需重启。*
 
-![UWD3 running on Windows 11 Insider build 29728](Assets/UWD3-Screenshot.png)
+![UWD3 在 Windows 11 Insider 版本 29728 上运行](Assets/UWD3-Screenshot.png)
 
-*UWD3 running on Windows 11 Insider Preview build 29728.*
+*UWD3 主界面（Windows 11 Insider Preview 版本 29728）。*
 
-Created by [@imsancn](https://github.com/imsancn) · Code by 大肥鱼 (DeepSeek)
+## 下载与运行
 
-UWD3 builds on the open-source WatermarkGuard codebase by XZDDev and continues the work of [Universal Watermark Disabler](https://github.com/pr701/universal-watermark-disabler) by pr701 and [Universal Watermark Disabler 2](https://github.com/machineonamission/uwd2) by @machineonamission. Full credits, references and the Windows modification disclaimer are listed at the end of this document.
+- **便携版**：`UWD3-2.1.0-win-x64.exe`（682,496 字节 / 666.5 KiB）
+- **SHA-256**：`4b80add89d2867a2ca7dc9f784d6c915d5b0d4d55af02fa11a170490c2b52dd0`
+- 免安装、免运行时、可自由改名或移动；仅依赖 Windows 系统 DLL。
+- 双击运行即可打开窗口；首次解析符号需要联网，之后使用 `%LOCALAPPDATA%\UWD3` 缓存，可离线运行。
+- 关闭窗口仅隐藏到通知区域（托盘）；托盘右键菜单可打开窗口或退出。
+- 首次运行默认开启 **登录 Windows 后自动启动**，通过任务计划程序登录任务 `\UWD3` 静默启动到托盘；可在界面中关闭。
 
-## User setup
+> 仓库根目录的 1.x C# / WinUI 3 源码仍然保留；2.1.0 的原生实现位于 [`rust/`](rust/README.md)（开发分支 `rust-2.0`）。
 
-1. Download the latest UWD3 release from [GitHub Releases](https://github.com/imsancn/WatermarkGuard/releases/latest).
-2. Run `UWD3.exe` (single-file build), or extract the portable zip and run `UWD3.exe` inside the extracted folder. Keep the executable name `UWD3.exe`: renaming it breaks WinUI resource lookup. The single-file build selects the x64 runtime; build from source for ARM64.
-3. Launch UWD3. On first use, it needs internet access to retrieve the matching or nearby Microsoft PDB and, when needed, the reference `shell32.dll`; these are cached in `%LOCALAPPDATA%\UWD3\Symbols`.
-4. Leave the app running in the notification area to monitor Explorer. Closing the window minimizes it there; choose **Exit** from the tray menu to stop it.
-5. The home page exposes only the core controls. Keep **Remove desktop watermark** on to apply the change now and reapply it whenever Explorer restarts. Turn it off to restore the original watermark in the current Explorer process without restarting Explorer. **Start with Windows** is on by default on first run, so UWD3 launches silently in the tray at sign-in; turn it off from the switch if you prefer a manual start. Both settings apply only to your Windows account.
-6. The footer holds the language selector (follow Windows, English, or Simplified Chinese) and the short credits line.
-7. **Windows specifications** stays collapsed behind **Details**. Expand it to see the same values as Settings → System → About (edition, version, install date, evaluation end date, OS build, feature experience pack, and architecture).
+## 2.1.0 主要特性
 
-Turning **Remove desktop watermark** off and on again retries the current Explorer process. A nearby-build match is accepted only when multiple code anchors identify one candidate and the candidate is a function entry with the same size as the PDB reference. Explorer or Windows updates can change the internal routine.
+- **提前登录自启动**：使用任务计划程序登录任务 `\UWD3`（登录触发器无延迟、`InteractiveToken` + `LeastPrivilege`、优先级 3），无需管理员权限，在登录时早于 Explorer 读取 `Run` 键启动；旧 `Run\UWD3` 自动迁移并删除，任务计划程序不可用时自动回退 `Run` 键。
+- **单实例接管**：启动新实例前自动结束正在运行的旧实例（先请求干净退出，1.5 秒未退出则强制结束），避免重复托盘图标与监视进程。
+- **水印解析与禁用**：
+  - 从已安装的 `shell32.dll` 读取 CodeView（RSDS）GUID + age，下载 Microsoft 精确 PDB，并用 DbgHelp 枚举 `CDesktopWatermark::s_DesktopBuildPaint`；
+  - 精确 PDB 不可用时通过 WinbIndex 选择邻近 Insider 版本，以 24 字节代码锚点投票定位，并校验函数入口与函数大小；
+  - 修补正在运行的 `explorer.exe` 内存中的水印例程（将首条指令替换为返回指令），支持实时恢复原始字节；监视资源管理器重启并自动重新应用；
+  - 解析结果缓存到 `resolution.json`，与 1.x 共用 `%LOCALAPPDATA%\UWD3` 缓存。
+- **原生 Win32 界面与托盘**：GDI 双缓冲自绘，支持高 DPI；中英文界面（跟随系统 / English / 简体中文）；Windows 规格展开；页脚作者与项目引用可点击；任务栏与窗口使用内嵌 `UWD3.ico` 图标。
+- **启动与加载优化**：解析缓存校验只读 `shell32.dll` 的 PE 头 + 异常目录（约 285 KB，原约 7.9 MB）；恢复水印只读目标字节；`--background` 延迟加载界面资源；登录后前 20 秒每 50 ms 检测 Shell 并快速重试。
 
-## How UWD3 resolves and disables the watermark
+### 性能与资源占用（本机 Release 实测）
 
-UWD3 shares the series' core idea: find `CDesktopWatermark::s_DesktopBuildPaint` in `shell32.dll` and replace the routine's first instruction with a return instruction in the running Explorer process. UWD2 obtains the PDB identity through DbgHelp, downloads that exact PDB, and reads its public function symbol. It caches the resulting RVA for later runs. See the [UWD2 overview](https://github.com/machineonamission/uwd2), [symbol parser](https://github.com/machineonamission/uwd2/blob/master/src/parse_pdb.rs), and [injector](https://github.com/machineonamission/uwd2/blob/master/src/inject.rs).
+| 指标 | 2.1.0 |
+| --- | ---: |
+| 便携单文件 | 666.5 KiB |
+| 可见窗口私有内存 | 约 3.5 MB |
+| `--background` 私有内存 | 约 3.0 MB |
+| 线程数 | 2 |
+| 后台启动 → 水印就绪（热缓存） | 约 30 ms |
 
-UWD3 adds several steps around that shared core:
+## 从源码构建
 
-- **Targets the desktop's Explorer process.** It asks Windows for the shell desktop window and patches the process that owns it. This avoids selecting an unrelated `explorer.exe` that may only be hosting a File Explorer window.
-- **Reads the installed DLL's PDB identity directly.** It extracts the CodeView GUID and age from the installed `shell32.dll`, downloads that exact Microsoft PDB, and looks for the exact painter function. The RVA must also be a function entry in the installed image's runtime-function table before it can be used.
-- **Falls back to a nearby Insider PDB.** If the exact PDB is unavailable or lacks the symbol, UWD3 selects an earlier same-architecture Insider `shell32.dll` from WinbIndex, downloads its DLL and PDB, and uses the PDB's painter function as a reference. UWD2 has no nearby-build fallback, so it can stop working when Microsoft's symbol server has not published the current PDB.
-- **Relocates and validates the reference function.** This fallback samples 24-byte code anchors through the reference function and votes for their locations in the installed DLL. It accepts only a strong, unambiguous match, then checks that the address is a function entry and that the installed function size exactly matches the reference. UWD2 uses the RVA from the exact PDB and does not relocate a function body from another build.
-- **Supports x64 and ARM64.** UWD3 uses the architecture's return instruction and interprets the corresponding runtime-function table format when validating function entries and sizes. UWD2's README documents x86-family support and excludes ARM devices.
-- **Protects the live code write.** Before changing Explorer memory, UWD3 makes the target page writable, writes the return instruction, flushes the instruction cache, then restores the original page protection. UWD2 writes the return instruction with `WriteProcessMemory` directly.
-- **Tracks Explorer restarts.** UWD3 watches for the desktop Explorer process to restart and applies the change again. It also restores the original routine bytes live when the in-app switch is turned off.
-- **Built-in uninstaller.** UWD3 ships with its own validated uninstaller and per-user settings cleanup.
-
-The exact PDB and nearby reference files are cached under `%LOCALAPPDATA%\UWD3\Symbols`. If neither symbol route produces a validated function, UWD3 reports the failure and leaves Explorer memory unchanged.
-
-## Performance and resource use
-
-- **No idle polling.** The monitor waits on the shell `explorer.exe` process handle (`WaitForExitAsync`) instead of calling `GetShellWindow` every two seconds; idle wakeups drop to a 15-second safety re-check with no allocations.
-- **Resolved RVA is cached per installed `shell32.dll`.** Explorer restarts and switch toggles skip the 16 MB DLL read, PDB parsing, and network checks; the cache is keyed on the DLL's length and timestamp and refreshes automatically after a Windows update.
-- **Hidden sign-in start does not create the WinUI window.** `--background` runs a native hidden window, the tray icon, and the monitor only; the WinUI visual tree is created only when you open the window from the tray, cutting resident memory for the common auto-start case.
-- **Small icon decode.** The header image is decoded at 128 px instead of the full 1024 px source.
-- **Separate offline cache.** Symbol files are reused from `%LOCALAPPDATA%\UWD3\Symbols`; no network access is needed once the current build has been resolved.
-
-## Uninstall
-
-UWD3 includes its own uninstaller. Right-click the tray icon and choose **Uninstall Universal Watermark Disabler 3…**, or run:
+要求：Windows 10（内部版本 20041）或更高版本，x64 或 ARM64（不支持 x86），Rust stable。
 
 ```powershell
-UWD3.exe --uninstall
-UWD3.exe --uninstall --silent --restart-explorer
+cd rust
+cargo test -p uwd-core
+cargo build --release
+python scripts/package-portable.py
 ```
 
-The uninstaller stops other running instances from the same installation, removes the sign-in entry, per-user settings and cached symbols, and deletes only files owned by UWD3 after exit. If an older beta build saved an `svsvc` startup value, the uninstaller restores it when appropriate. For single-file builds only `UWD3.exe` (and its temporary extraction folder) is removed; unrelated files in the same folder are kept. Folder deployments include `UWD3.payload.txt`; if unknown files are present the uninstaller stops rather than deleting them. Installations whose folder is not writable must be uninstalled by running as administrator.
+输出：`rust/target/release/uwd.exe`、`uwd-cli.exe`，便携版位于 `rust/dist/UWD3-2.1.0-win-x64.exe`（含图标与版本资源）。构建细节、技术栈与 crate 清单见 [`rust/README.md`](rust/README.md)。
 
-Interactive use restarts Explorer so the desktop watermark returns immediately; open File Explorer windows close. `--silent` skips the confirmation dialog, and in silent mode Explorer is restarted only when `--restart-explorer` is also passed (or have your installer restart Explorer/Restart Windows).
+### 命令行工具
 
-## Contributor setup
+```powershell
+uwd-cli resolve       # 解析 shell32.dll 并输出水印 RVA（不修改进程）
+uwd-cli apply/restore # 应用 / 恢复当前 Explorer 的水印
+uwd-cli specs         # 输出 Windows 规格
+uwd-cli status        # 查看版本、Explorer PID、启动项等
+uwd-cli startup-on / startup-off   # 启用 / 关闭登录自启动
+uwd-cli task-xml / task-register <exe> / task-delete / task-exists   # 登录任务诊断
+uwd-cli net <url>     # WinHTTP 下载诊断
+```
 
-### Requirements
+## 兼容性与限制
 
-- Windows 10 version 2004 (build 19041) or later.
-- Visual Studio 2022 with the **WinUI application development** workload, or the .NET 10 SDK and Windows App SDK / WinUI 3 tooling.
-- x64 or ARM64 target architecture. x86 is not supported.
+- 仅作用于当前用户的 `explorer.exe` 进程内存，不修改磁盘上的 `shell32.dll`，不会激活 Windows 或绕过许可。
+- 水印例程是未公开的 Windows 内部机制，Windows 更新或 Insider 版本变化可能导致解析失败或需要重新下载符号；不会安装系统服务，也不会请求提权。
+- 2.1.0 尚未迁移 1.x 的内置卸载器、svsvc 等附加功能；完整说明见 [`rust/README.md`](rust/README.md)。
+- 最近实测环境：Windows 11 专业版 Insider Preview `29728.1002`（x64）。
 
-### Build and run
+## 免责声明
 
-1. Clone or download this repository.
-2. Open `UWD3.slnx` in Visual Studio, restore NuGet packages, and select the x64 or ARM64 target.
-3. Build and run the `UWD3` project.
+UWD3 是独立非官方工具，**与 Microsoft Corporation 无关联，未获其赞助或认可**。Microsoft、Windows、Windows Insider Preview 及相关标记是 Microsoft Corporation 的商标。本软件会修改当前用户资源管理器进程的运行时内存，未公开的内部机制可能随 Windows 更新变化；软件按“原样”提供，不附带任何形式的担保，使用风险自负。请遵守适用的 Microsoft 许可条款和当地法律；移除评估水印不授予任何许可权利。
 
-The project targets `net10.0-windows10.0.19041.0`. It uses WinUI 3 and a native notification-area icon without Windows Forms or WPF. The project file points the application icon to `Assets/UWD3.ico`; the PNG version is used in the app and this README.
+## 致谢与许可
 
-## Behavior and limitations
-
-- UWD3 is the successor to [Universal Watermark Disabler](https://github.com/pr701/universal-watermark-disabler) by pr701 and [Universal Watermark Disabler 2](https://github.com/machineonamission/uwd2) by @machineonamission. It relies on undocumented Windows internals, so compatibility depends on the Windows build.
-- The Explorer watermark patch does not edit `shell32.dll` or activate Windows.
-- The change is made to executable memory in the current user's `explorer.exe`. It does not install a service or request elevation. An incompatible Windows update could cause symbol resolution to fail or make Explorer unstable.
-- **Start with Windows** is enabled by default on first run. It writes `UWD3` with `--background` to the current user's `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` key; turning the switch off removes the entry and remembers that choice in `HKCU\Software\XZDDev\UWD3`.
-- Internet access is required when symbols need to be fetched or refreshed. Cached PDBs and reference images are kept under `%LOCALAPPDATA%\UWD3\Symbols`.
-- Current support intent is x64 and ARM64; x86 is not supported.
-- Last tested on Windows 11 Pro Insider Preview build `29728.1002.rs_prerelease.261210-1517` (x64).
-
-## Disclaimer
-
-UWD3 is an independent, unofficial tool. It is **not affiliated with, sponsored by, or endorsed by Microsoft Corporation**. Microsoft, Windows, Windows Insider Preview and related marks are trademarks of Microsoft Corporation. You are responsible for complying with applicable Microsoft license terms and local laws.
-
-- **It changes runtime behaviour of Windows Explorer.** UWD3 writes a return instruction into the in-memory copy of `shell32.dll` inside the current user's `explorer.exe` process. It does not edit `shell32.dll` on disk, Windows activation, licenses or system services, and it does not activate Windows or unlock paid features. Removing an evaluation watermark grants no licence rights.
-- **Undocumented internals can change without notice.** The watermark routine is not a public Windows API. Windows updates, Insider builds, security software or organizational policies may change it; the patch may stop working, fail to resolve symbols, or cause Explorer instability. Use it at your own risk.
-- **No warranty.** The software is provided "as is", without warranty of any kind, to the extent permitted by the GNU Affero General Public License v3.0.
-- **Third-party data.** Symbol lookups use Microsoft's public symbol server and WinbIndex data by m417z; their availability and accuracy are not guaranteed.
-
-## Credits and references
-
-### UWD3 author and code
-
-- **imsancn** — project author and maintainer, GitHub [@imsancn](https://github.com/imsancn)
-- **大肥鱼 (DeepSeek)** — code and implementation assistance ("Code by 大肥鱼 (DeepSeek)")
-
-### Open-source code reference
-
-- **WatermarkGuard** by **XZDDev** — original open-source WatermarkGuard project (`github.com/XZDDev/WatermarkGuard`). UWD3 evolves that codebase: its WinUI 3 shell, Explorer watermark patcher, PDB resolution pipeline, tray integration and built-in uninstaller are derived from or adapted from XZDDev's open-source implementation, with the UWD3 branding, localization, live restore, resource-use optimizations and UI rework added on top. The original project is licensed under AGPL-3.0; its attribution and license terms are retained.
-
-### Series and prior work
-
-- **Universal Watermark Disabler (UWD)** by **pr701** — [github.com/pr701/universal-watermark-disabler](https://github.com/pr701/universal-watermark-disabler). The original first-generation tool and the source of the series' idea: locate `CDesktopWatermark::s_DesktopBuildPaint` in `shell32.dll` and disable the desktop watermark by replacing the routine's entry instruction in the running Explorer process.
-- **Universal Watermark Disabler 2 (UWD2)** by **machineonamission** (@machineonamission) — [github.com/machineonamission/uwd2](https://github.com/machineonamission/uwd2). Reference for the second-generation approach: reading the CodeView PDB identity through DbgHelp, parsing the public function symbol from the downloaded PDB, and patching the running Explorer process. Specific files referenced while documenting the shared approach: [README overview](https://github.com/machineonamission/uwd2), [symbol parser `src/parse_pdb.rs`](https://github.com/machineonamission/uwd2/blob/master/src/parse_pdb.rs), and [injector `src/inject.rs`](https://github.com/machineonamission/uwd2/blob/master/src/inject.rs). UWD2 is licensed under AGPL-3.0.
-- UWD3 is an independent third-generation implementation in C# / .NET and WinUI 3. It does not include source files from UWD or UWD2; the dark-ink roundel and orange badge icon are UWD3 artwork that continues the series' visual identity.
-
-### Symbols and external data
-
-- **Microsoft Symbol Server** — `https://msdl.microsoft.com/download/symbols/`. Used to download Microsoft public PDBs and reference `shell32.dll` images for symbol resolution. Microsoft, Windows, and related marks are trademarks of Microsoft Corporation; UWD3 is not affiliated with or endorsed by Microsoft.
-- **WinbIndex** by **m417z** — [winbindex.m417z.com](https://winbindex.m417z.com) · [github.com/m417z/winbindex](https://github.com/m417z/winbindex). Used to locate nearby same-architecture Insider `shell32.dll` builds when the exact PDB has not published the watermark symbol yet.
-
-### Runtime and UI components
-
-- **.NET 10** runtime and self-contained publishing — MIT license, .NET Foundation / Microsoft.
-- **Windows App SDK / WinUI 3** — MIT license, Microsoft.
-- **Windows SDK / DbgHelp** — PDB symbol enumeration and Windows API interop, Microsoft.
-- Segoe UI, Microsoft YaHei and Consolas system fonts are used for UI text rendering; no third-party font files are bundled.
-
-If a credit is missing or inaccurate, please open an issue and it will be corrected.
-
-## Licensing and attribution
-
-This project is licensed under the GNU Affero General Public License v3.0; see [`LICENSE`](LICENSE). UWD3 is the third generation of the Universal Watermark Disabler series and builds on [Universal Watermark Disabler](https://github.com/pr701/universal-watermark-disabler) by pr701 and [Universal Watermark Disabler 2](https://github.com/machineonamission/uwd2) by @machineonamission. UWD2 is also licensed under AGPL-3.0. Keep the upstream attribution and applicable license terms with derivative distributions, and include the corresponding source when distributing a release.
+- **UWD3 作者与维护**：[imsancn](https://github.com/imsancn)；代码由 大肥鱼（DeepSeek）编写与协助
+- **开源代码基础**：XZDDev 的 [WatermarkGuard](https://github.com/XZDDev/WatermarkGuard)
+- **系列先前工作**：pr701 的 [Universal Watermark Disabler](https://github.com/pr701/universal-watermark-disabler)、@machineonamission 的 [Universal Watermark Disabler 2](https://github.com/machineonamission/uwd2)
+- **符号与外部数据**：Microsoft Symbol Server、[WinbIndex](https://winbindex.m417z.com)（m417z）
+- **2.1.0 运行时组件**：Rust 标准库；`windows-sys` 0.59、`windows` 0.58（任务计划程序 COM）；`serde` / `serde_json`；`flate2`；Windows 系统组件 WinHTTP / DbgHelp / GDI
+- 本项目采用 [GNU Affero General Public License v3.0](LICENSE)；分发衍生版本时请保留上游署名与适用许可条款。
